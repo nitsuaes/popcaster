@@ -24,7 +24,9 @@ interface Job {
   createdAt: string;
 }
 const jobs = new Map<string, Job>();
-const UPLOADS_DIR = process.env.POPCASTER_UPLOADS ?? path.resolve(import.meta.dir, "../../uploads");
+// import.meta.dir = services/api/src → one level up is services/api
+const UPLOADS_DIR = process.env.POPCASTER_UPLOADS ?? path.resolve(import.meta.dir, "../uploads");
+fs.mkdirSync(UPLOADS_DIR, { recursive: true });
 
 // Recover in-flight jobs from the last server shutdown
 for (const row of getStaleJobs()) {
@@ -392,7 +394,8 @@ function processJob(jobId: string): void {
   const args = [TRANSCRIBE_PY, job.filePath, "--title", job.title];
 
   const proc = spawn("uv", ["run", ...args], {
-    cwd: path.resolve(import.meta.dir, "../.."),
+    // import.meta.dir = services/api/src → three levels up is the repo root
+    cwd: path.resolve(import.meta.dir, "../../.."),
     stdio: ["ignore", "pipe", "pipe"],
   });
 
