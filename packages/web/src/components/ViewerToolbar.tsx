@@ -7,6 +7,9 @@ interface Props {
   speakers: Speaker[];
   activeSpeakerIds: Set<string>;
   onToggleSpeaker: (id: string) => void;
+  allTopics: string[];
+  activeTopics: Set<string>;
+  onToggleTopic: (topic: string) => void;
   blocklist: string[];
   onBlocklistChange: (next: string[]) => void;
   poppedCount: number;
@@ -25,6 +28,9 @@ export function ViewerToolbar({
   speakers,
   activeSpeakerIds,
   onToggleSpeaker,
+  allTopics,
+  activeTopics,
+  onToggleTopic,
   blocklist,
   onBlocklistChange,
   poppedCount,
@@ -70,6 +76,26 @@ export function ViewerToolbar({
         })}
       </div>
 
+      {allTopics.length > 0 && (
+        <div className="topic-toggles" role="group" aria-label="Topic filters">
+          {allTopics.map((topic) => {
+            const active = activeTopics.has(topic);
+            return (
+              <button
+                key={topic}
+                type="button"
+                className={`topic-toggle ${active ? "active" : "muted"}`}
+                aria-pressed={active}
+                onClick={() => onToggleTopic(topic)}
+                title={topic}
+              >
+                {topic}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       <div className="toolbar-spacer" />
 
       {poppedCount > 0 && (
@@ -90,6 +116,7 @@ export function ViewerToolbar({
         onBlocklistChange={onBlocklistChange}
         sortBy={sortBy}
         activeSpeakerIds={activeSpeakerIds}
+        activeTopicCount={activeTopics.size}
         configs={configs}
         onLoadConfig={onLoadConfig}
         onSaveConfig={onSaveConfig}

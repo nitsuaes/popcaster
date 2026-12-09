@@ -227,10 +227,59 @@ def tfidf_keywords(bubble_texts: list[str]) -> list[list[dict]]:
     return results
 
 
+def lda_topics(bubble_texts: list[str], n_topics: int = 5) -> list[list[str]]:
+    """Assign each bubble a list of topic labels via LDA (sklearn).
+
+    Returns a list of topic-name lists, one per bubble.
+    Topic names are built from the top terms of each LDA component.
+    """
+    if len(bubble_texts) < n_topics * 2:
+        # Too few bubbles for meaningful LDA — return empty
+        return [[] for _ in bubble_texts]
+
+    from sklearn.decomposition import LatentDirichletAllocation
+    from sklearn.feature_extraction.text import CountVectorizer
+
+    # Tokenize: same stopwords, 3+ char words
+    def _tokenizer(text: str) -> list[str]:
+        return [t for t in re.findall(r"[a-zA-Z']{3,}", text.lower()) if t not in STOPWORDS]
+
+    vectorizer = CountVectorizer(tokenizer=_tokenizer, lowercase=False, max_features=500)
+    doc_term = vectorizer.fit_transform(bubble_texts)
+
+    lda = LatentDirichletAllocation(
+        n_components=n_topics,
+        random_state=42,
+        learning_method="online",
+    )
+    doc_topics = lda.fit_transform(doc_term)
+
+    # Name each topic by its top 3 terms
+    feature_names = vectorizer.get_feature_names_out()
+    topic_names: list[str] = []
+    for comp in lda.components_:
+        top_idx = comp.argsort()[-3:][::-1]
+        name = " ".join(feature_names[i] for i in top_idx)
+        topic_names.append(name)
+
+    # Assign each bubble its dominant topic (probability > 0.3 threshold)
+    results: list[list[str]] = []
+    for dist in doc_topics:
+        bubble_topics = [topic_names[i] for i in dist.argsort()[::-1] if dist[i] > 0.3]
+        results.append(bubble_topics[:2])  # at most 2 topics per bubble
+    return results
+
+
 def build_popcast(title: str, bubbles_raw: list[list[dict]]) -> dict:
     """Assemble a CreatePopcastRequest-shaped document."""
     texts = [join_words(b) for b in bubbles_raw]
     all_keywords = tfidf_keywords(texts)
+
+    # Topic extraction: heuristic n_topics based on bubble count
+    n_bubbles = len(texts)
+    n_topics = max(3, min(8, n_bubbles // 6))
+    all_topics = lda_topics(texts, n_topics)
+    print(f"Extracted {n_topics} topics across {n_bubbles} bubbles")
 
     # One Speaker per diarization label, numbered in order of first appearance.
     speaker_ids: dict[int, str] = {}
@@ -240,7 +289,7 @@ def build_popcast(title: str, bubbles_raw: list[list[dict]]) -> dict:
             speaker_ids[label] = "spk-" + uuid.uuid4().hex[:10]
 
     bubbles = []
-    for words, text, keywords in zip(bubbles_raw, texts, all_keywords):
+    for words, text, keywords, topics in zip(bubbles_raw, texts, all_keywords, all_topics):
         start_ms = round(words[0]["start"] * 1000)
         end_ms = round(words[-1]["end"] * 1000)
         bubbles.append({
@@ -250,7 +299,7 @@ def build_popcast(title: str, bubbles_raw: list[list[dict]]) -> dict:
             "startOffsetMs": start_ms,
             "durationMs": max(end_ms - start_ms, 1),
             "keywords": keywords,
-            "topics": [],
+            "topics": topics,
         })
 
     speakers = [

@@ -6,6 +6,7 @@ interface Props {
   onBlocklistChange: (next: string[]) => void;
   sortBy: SortBy;
   activeSpeakerIds: Set<string>;
+  activeTopicCount: number;
   configs: Config[];
   onLoadConfig: (config: Config) => void;
   onSaveConfig: (name: string) => void;
@@ -21,6 +22,7 @@ export function ConfigPanel({
   onBlocklistChange,
   sortBy,
   activeSpeakerIds,
+  activeTopicCount,
   configs,
   onLoadConfig,
   onSaveConfig,
@@ -89,6 +91,7 @@ export function ConfigPanel({
           <h3>Current view</h3>
           <p className="config-hint">
             Sort: <strong>{sortBy}</strong> · Speakers: <strong>{activeSpeakerIds.size}</strong> active
+            {activeTopicCount > 0 && <> · Topics: <strong>{activeTopicCount}</strong></>}
             {blocklist.length > 0 && <> · Blocked: <strong>{blocklist.length}</strong></>}
           </p>
 

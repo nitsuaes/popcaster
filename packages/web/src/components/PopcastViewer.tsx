@@ -48,6 +48,21 @@ export function PopcastViewer({ popcast }: Props) {
     storageKey("speakers"),
     popcast.speakers.map((s) => s.id)
   );
+  const [activeTopics, setActiveTopics] = usePersistentState<string[]>(
+    storageKey("topics"),
+    []
+  );
+
+  // Collect all unique topics from bubbles
+  const allTopics = useMemo(() => {
+    const topics = new Set<string>();
+    for (const b of popcast.bubbles) {
+      for (const t of b.topics) topics.add(t);
+    }
+    return [...topics].sort();
+  }, [popcast.bubbles]);
+
+  const activeTopicSet = useMemo(() => new Set(activeTopics), [activeTopics]);
 
   const speakerNameMap = useMemo(
     () => new Map(popcast.speakers.map((s) => [s.id, s.name])),
@@ -65,6 +80,7 @@ export function PopcastViewer({ popcast }: Props) {
 
     let list = popcast.bubbles.filter((b) => {
       if (!activeSpeakerSet.has(b.speakerId)) return false;
+      if (activeTopicSet.size > 0 && !b.topics.some((t) => activeTopicSet.has(t))) return false;
       const text = b.text.toLowerCase();
       if (lowerBlocked.some((kw) => text.includes(kw))) return false;
       const state = bubbleStates[b.id];
@@ -208,6 +224,18 @@ export function PopcastViewer({ popcast }: Props) {
     [setActiveSpeakerIds]
   );
 
+  const toggleTopic = useCallback(
+    (topic: string) => {
+      setActiveTopics((prev) => {
+        const next = new Set(prev);
+        if (next.has(topic)) next.delete(topic);
+        else next.add(topic);
+        return [...next];
+      });
+    },
+    [setActiveTopics]
+  );
+
   const restorePopped = useCallback(() => {
     setBubbleStates((prev) => {
       let changed = false;
@@ -274,7 +302,21 @@ export function PopcastViewer({ popcast }: Props) {
     } else if (excluded.length > 0) {
       setActiveSpeakerIds(popcast.speakers.map((s) => s.id).filter((id) => !excluded.includes(id)));
     }
-  }, [setSortBy, setBlocklist, setActiveSpeakerIds, popcast.speakers]);
+    // Apply topic filters
+    const topicIncluded = config.topicFilters
+      .filter((f) => f.mode === "include")
+      .map((f) => f.topic);
+    const topicExcluded = config.topicFilters
+      .filter((f) => f.mode === "exclude")
+      .map((f) => f.topic);
+    if (topicIncluded.length > 0) {
+      setActiveTopics(topicIncluded);
+    } else if (topicExcluded.length > 0) {
+      setActiveTopics(allTopics.filter((t) => !topicExcluded.includes(t)));
+    } else {
+      setActiveTopics([]);
+    }
+  }, [setSortBy, setBlocklist, setActiveSpeakerIds, setActiveTopics, popcast.speakers, allTopics]);
 
   const handleSaveConfig = useCallback(async (name: string) => {
     const newConfig: Config = {
@@ -285,7 +327,10 @@ export function PopcastViewer({ popcast }: Props) {
         speakerId: s.id,
         mode: activeSpeakerSet.has(s.id) ? "include" as const : "exclude" as const,
       })),
-      topicFilters: [],
+      topicFilters: allTopics.map((t) => ({
+        topic: t,
+        mode: activeTopicSet.has(t) ? "include" as const : "exclude" as const,
+      })),
       blocklist,
     };
     const updated = [...configs, newConfig];
@@ -301,7 +346,7 @@ export function PopcastViewer({ popcast }: Props) {
     } catch (err) {
       console.error("Failed to save config:", err);
     }
-  }, [sortBy, activeSpeakerSet, blocklist, configs, popcast.id, popcast.speakers]);
+  }, [sortBy, activeSpeakerSet, activeTopicSet, allTopics, blocklist, configs, popcast.id, popcast.speakers]);
 
   return (
     <div className="popcast-viewer">
@@ -311,6 +356,9 @@ export function PopcastViewer({ popcast }: Props) {
         speakers={popcast.speakers}
         activeSpeakerIds={activeSpeakerSet}
         onToggleSpeaker={toggleSpeaker}
+        allTopics={allTopics}
+        activeTopics={activeTopicSet}
+        onToggleTopic={toggleTopic}
         blocklist={blocklist}
         onBlocklistChange={setBlocklist}
         poppedCount={poppedCount}
