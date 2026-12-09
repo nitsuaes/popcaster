@@ -135,9 +135,9 @@ app.post("/api/upload", async (c) => {
     return c.json({ error: "no audio file provided" }, 400);
   }
 
-  // Validate basic format
+  // Validate basic format (webm/mp4: browser MediaRecorder output)
   const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
-  const allowed = ["mp3", "wav", "m4a", "flac", "ogg", "aac", "aiff", "wma"];
+  const allowed = ["mp3", "wav", "m4a", "flac", "ogg", "aac", "aiff", "wma", "webm", "mp4"];
   if (!allowed.includes(ext)) {
     return c.json({ error: `unsupported format .${ext}` }, 400);
   }

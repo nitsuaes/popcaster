@@ -3,6 +3,20 @@ import type { Bubble, Speaker } from "@popcaster/shared";
 
 type Mode = "upload" | "record";
 
+// Safari's MediaRecorder doesn't support audio/webm — pick a codec the
+// browser actually has, falling back to its default if none match.
+function pickRecorderMime(): string {
+  if (typeof MediaRecorder === "undefined") return "";
+  const candidates = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"];
+  return candidates.find((t) => MediaRecorder.isTypeSupported(t)) ?? "";
+}
+
+function extensionForMime(mime: string): string {
+  if (mime.includes("mp4")) return "mp4";
+  if (mime.includes("ogg")) return "ogg";
+  return "webm";
+}
+
 export function CreatePage() {
   const [title, setTitle] = useState("");
   const [source, setSource] = useState<"recorded" | "converted" | "imported">("converted");
@@ -32,7 +46,10 @@ export function CreatePage() {
   const startRecording = useCallback(async () => {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const mediaRecorder = new MediaRecorder(stream, { mimeType: "audio/webm" });
+      const mime = pickRecorderMime();
+      const mediaRecorder = mime
+        ? new MediaRecorder(stream, { mimeType: mime })
+        : new MediaRecorder(stream);
       mediaRecorderRef.current = mediaRecorder;
       chunksRef.current = [];
 
@@ -41,7 +58,9 @@ export function CreatePage() {
       };
 
       mediaRecorder.onstop = () => {
-        const blob = new Blob(chunksRef.current, { type: "audio/webm" });
+        const blob = new Blob(chunksRef.current, {
+          type: mediaRecorder.mimeType || "audio/webm",
+        });
         setRecordedBlob(blob);
         stream.getTracks().forEach((track) => track.stop());
       };
@@ -80,7 +99,8 @@ export function CreatePage() {
   const uploadRecording = useCallback(async () => {
     if (!recordedBlob) return;
 
-    const file = new File([recordedBlob], `recording-${Date.now()}.webm`, { type: "audio/webm" });
+    const ext = extensionForMime(recordedBlob.type);
+    const file = new File([recordedBlob], `recording-${Date.now()}.${ext}`, { type: recordedBlob.type });
     setSource("recorded");
     await uploadAndProcess(file);
   }, [recordedBlob]);
