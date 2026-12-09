@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { Bubble as BubbleType, Popcast, SortBy } from "@popcaster/shared";
+import type { Bubble as BubbleType, Popcast, SortBy, Config } from "@popcaster/shared";
+import { nanoid } from "nanoid";
 import { usePlayback } from "../hooks/usePlayback";
 import { usePersistentState } from "../hooks/usePersistentState";
 import { BubbleList } from "./BubbleList";
@@ -231,6 +232,53 @@ export function PopcastViewer({ popcast }: Props) {
     downloadTranscript(popcast.title, orderedVisible);
   }, [popcast.title, orderedVisible]);
 
+  // ── Config save/load ────────────────────────────────────
+  const [configs, setConfigs] = useState<Config[]>(popcast.configs ?? []);
+
+  const handleLoadConfig = useCallback((config: Config) => {
+    setSortBy(config.sortBy);
+    setBlocklist(config.blocklist);
+    // Apply speaker filters
+    const included = config.speakerFilters
+      .filter((f) => f.mode === "include")
+      .map((f) => f.speakerId);
+    const excluded = config.speakerFilters
+      .filter((f) => f.mode === "exclude")
+      .map((f) => f.speakerId);
+    if (included.length > 0) {
+      setActiveSpeakerIds(included);
+    } else if (excluded.length > 0) {
+      setActiveSpeakerIds(popcast.speakers.map((s) => s.id).filter((id) => !excluded.includes(id)));
+    }
+  }, [setSortBy, setBlocklist, setActiveSpeakerIds, popcast.speakers]);
+
+  const handleSaveConfig = useCallback(async (name: string) => {
+    const newConfig: Config = {
+      id: nanoid(),
+      name,
+      sortBy,
+      speakerFilters: popcast.speakers.map((s) => ({
+        speakerId: s.id,
+        mode: activeSpeakerSet.has(s.id) ? "include" as const : "exclude" as const,
+      })),
+      topicFilters: [],
+      blocklist,
+    };
+    const updated = [...configs, newConfig];
+    setConfigs(updated);
+
+    // Persist to API
+    try {
+      await fetch(`/api/popcasts/${popcast.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ configs: updated }),
+      });
+    } catch (err) {
+      console.error("Failed to save config:", err);
+    }
+  }, [sortBy, activeSpeakerSet, blocklist, configs, popcast.id, popcast.speakers]);
+
   return (
     <div className="popcast-viewer">
       <ViewerToolbar
@@ -244,6 +292,9 @@ export function PopcastViewer({ popcast }: Props) {
         poppedCount={poppedCount}
         onRestorePopped={restorePopped}
         onExportText={handleExportText}
+        configs={configs}
+        onLoadConfig={handleLoadConfig}
+        onSaveConfig={handleSaveConfig}
       />
 
       <BubbleList

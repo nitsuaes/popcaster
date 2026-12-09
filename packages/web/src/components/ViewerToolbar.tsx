@@ -1,4 +1,4 @@
-import type { SortBy, Speaker } from "@popcaster/shared";
+import type { SortBy, Speaker, Config } from "@popcaster/shared";
 import { ConfigPanel } from "./ConfigPanel";
 
 interface Props {
@@ -12,6 +12,9 @@ interface Props {
   poppedCount: number;
   onRestorePopped: () => void;
   onExportText: () => void;
+  configs: Config[];
+  onLoadConfig: (config: Config) => void;
+  onSaveConfig: (name: string) => void;
 }
 
 export function ViewerToolbar({
@@ -25,6 +28,9 @@ export function ViewerToolbar({
   poppedCount,
   onRestorePopped,
   onExportText,
+  configs,
+  onLoadConfig,
+  onSaveConfig,
 }: Props) {
   return (
     <div className="bubble-toolbar">
@@ -70,7 +76,15 @@ export function ViewerToolbar({
       <button type="button" className="btn btn-secondary" onClick={onExportText} aria-label="Export transcript">
         📄 Export text
       </button>
-      <ConfigPanel blocklist={blocklist} onBlocklistChange={onBlocklistChange} />
+      <ConfigPanel
+        blocklist={blocklist}
+        onBlocklistChange={onBlocklistChange}
+        sortBy={sortBy}
+        activeSpeakerIds={activeSpeakerIds}
+        configs={configs}
+        onLoadConfig={onLoadConfig}
+        onSaveConfig={onSaveConfig}
+      />
     </div>
   );
 }

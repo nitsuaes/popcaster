@@ -3,7 +3,7 @@ import { serve } from "@hono/node-server";
 import { logger } from "hono/logger";
 import { cors } from "hono/cors";
 import { prettyJSON } from "hono/pretty-json";
-import { insertPopcast, getPopcast, listPopcasts, deletePopcast, closeDb } from "./db/index.js";
+import { insertPopcast, getPopcast, listPopcasts, deletePopcast, updatePopcastConfigs, closeDb } from "./db/index.js";
 import type { CreatePopcastRequest } from "@popcaster/shared";
 import { SCHEMA_VERSION } from "@popcaster/shared";
 import path from "node:path";
@@ -84,6 +84,25 @@ app.delete("/api/popcasts/:id", (c) => {
   const deleted = deletePopcast(c.req.param("id"));
   if (!deleted) return c.json({ error: "not found" }, 404);
   return c.json({ success: true });
+});
+
+// PATCH /api/popcasts/:id — update configs
+app.patch("/api/popcasts/:id", async (c) => {
+  const popcast = getPopcast(c.req.param("id"));
+  if (!popcast) return c.json({ error: "not found" }, 404);
+
+  const body = await c.req.json();
+  const configs = body.configs ?? popcast.configs;
+  const defaultConfigId = body.defaultConfigId ?? popcast.defaultConfigId;
+
+  const updated = updatePopcastConfigs(popcast.id, configs, defaultConfigId);
+  if (!updated) return c.json({ error: "update failed" }, 500);
+
+  return c.json({
+    id: updated.id,
+    configs: updated.configs,
+    defaultConfigId: updated.defaultConfigId,
+  });
 });
 
 // ── Audio Upload & Transcription Jobs ─────────────────────

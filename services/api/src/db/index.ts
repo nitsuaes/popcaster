@@ -42,6 +42,9 @@ const listStmt = db.prepare(
 );
 const countStmt = db.prepare("SELECT COUNT(*) as total FROM popcasts");
 const deleteStmt = db.prepare("DELETE FROM popcasts WHERE id = ?");
+const updateConfigsStmt = db.prepare(
+  "UPDATE popcasts SET configs = ?, default_config_id = ? WHERE id = ?"
+);
 
 // ── Helpers ────────────────────────────────────────────────
 function toPopcast(r: Record<string, unknown>): Popcast {
@@ -118,6 +121,21 @@ export function listPopcasts(options?: {
 export function deletePopcast(id: string): boolean {
   const result = deleteStmt.run(id);
   return result.changes > 0;
+}
+
+/** Update configs for a popcast */
+export function updatePopcastConfigs(
+  id: string,
+  configs: Config[],
+  defaultConfigId?: string
+): Popcast | undefined {
+  const result = updateConfigsStmt.run(
+    JSON.stringify(configs),
+    defaultConfigId ?? null,
+    id
+  );
+  if (result.changes === 0) return undefined;
+  return getPopcast(id);
 }
 
 /** Close the database (call on shutdown) */
