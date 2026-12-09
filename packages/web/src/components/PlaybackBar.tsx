@@ -8,6 +8,7 @@ interface Props {
   hasOriginalAudio: boolean;
   onPlayAll: () => void;
   onStop: () => void;
+  onShowShortcuts: () => void;
 }
 
 export function PlaybackBar({
@@ -20,13 +21,27 @@ export function PlaybackBar({
   hasOriginalAudio,
   onPlayAll,
   onStop,
+  onShowShortcuts,
 }: Props) {
+  const shortcutsBtn = (
+    <button
+      type="button"
+      className="btn btn-small shortcuts-btn"
+      onClick={onShowShortcuts}
+      aria-label="Keyboard shortcuts"
+      title="Keyboard shortcuts (?)"
+    >
+      ⌨️
+    </button>
+  );
+
   if (!supported) {
     return (
       <footer className="playback-bar" role="region" aria-label="Playback">
         <p className="playback-note">
           Speech playback isn’t available in this browser. Chrome, Edge, and Safari support it.
         </p>
+        {shortcutsBtn}
       </footer>
     );
   }
@@ -61,6 +76,8 @@ export function PlaybackBar({
           🔊 Original
         </span>
       )}
+
+      {shortcutsBtn}
     </footer>
   );
 }

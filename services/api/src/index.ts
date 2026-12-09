@@ -3,8 +3,8 @@ import { serve } from "@hono/node-server";
 import { logger } from "hono/logger";
 import { cors } from "hono/cors";
 import { prettyJSON } from "hono/pretty-json";
-import { insertPopcast, getPopcast, listPopcasts, deletePopcast, updatePopcastConfigs, closeDb, insertJob, updateJobStatus, getJob, getStaleJobs, isAudioReferenced, deleteJobsForPopcast } from "./db/index.js";
-import type { CreatePopcastRequest } from "@popcaster/shared";
+import { insertPopcast, getPopcast, listPopcasts, deletePopcast, updatePopcastConfigs, updatePopcastMeta, closeDb, insertJob, updateJobStatus, getJob, getStaleJobs, isAudioReferenced, deleteJobsForPopcast } from "./db/index.js";
+import type { CreatePopcastRequest, Speaker } from "@popcaster/shared";
 import { SCHEMA_VERSION } from "@popcaster/shared";
 import path from "node:path";
 import fs from "node:fs";
@@ -125,22 +125,117 @@ app.delete("/api/popcasts/:id", (c) => {
 });
 
 // PATCH /api/popcasts/:id — update configs
+const TITLE_MAX = 200;
+const DESCRIPTION_MAX = 1000;
+const SPEAKER_NAME_MAX = 60;
+const HEX_COLOR = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
+
+/**
+ * Apply speaker edits. Rename/recolor only — the ids must match the existing
+ * set exactly, because every bubble references its speaker by id.
+ */
+function mergeSpeakerEdits(
+  existing: Speaker[],
+  incoming: unknown
+): { ok: true; speakers: Speaker[] } | { ok: false; error: string } {
+  if (!Array.isArray(incoming)) return { ok: false, error: "speakers must be an array" };
+  if (incoming.length !== existing.length) {
+    return { ok: false, error: "speakers must list every speaker exactly once" };
+  }
+
+  const byId = new Map(existing.map((s) => [s.id, s]));
+  const seen = new Set<string>();
+  const speakers: Speaker[] = [];
+
+  for (const raw of incoming) {
+    if (typeof raw !== "object" || raw === null) {
+      return { ok: false, error: "each speaker must be an object" };
+    }
+    const s = raw as Partial<Speaker>;
+    if (typeof s.id !== "string" || !byId.has(s.id)) {
+      return { ok: false, error: "unknown speaker id" };
+    }
+    if (seen.has(s.id)) return { ok: false, error: "duplicate speaker id" };
+    seen.add(s.id);
+
+    const name = typeof s.name === "string" ? s.name.trim() : "";
+    if (!name) return { ok: false, error: "speaker names cannot be empty" };
+    if (name.length > SPEAKER_NAME_MAX) {
+      return { ok: false, error: `speaker names must be ${SPEAKER_NAME_MAX} characters or fewer` };
+    }
+    if (s.color !== undefined && s.color !== null && !HEX_COLOR.test(String(s.color))) {
+      return { ok: false, error: "speaker colors must be hex, e.g. #10b981" };
+    }
+
+    speakers.push({
+      ...byId.get(s.id)!,
+      name,
+      ...(s.color ? { color: String(s.color) } : {}),
+    });
+  }
+
+  return { ok: true, speakers };
+}
+
 app.patch("/api/popcasts/:id", async (c) => {
   const popcast = getPopcast(c.req.param("id"));
   if (!popcast) return c.json({ error: "not found" }, 404);
 
-  const body = await c.req.json();
-  const configs = body.configs ?? popcast.configs;
-  const defaultConfigId = body.defaultConfigId ?? popcast.defaultConfigId;
+  const body = await c.req.json().catch(() => null);
+  if (body === null || typeof body !== "object") {
+    return c.json({ error: "expected a JSON object" }, 400);
+  }
 
-  const updated = updatePopcastConfigs(popcast.id, configs, defaultConfigId);
-  if (!updated) return c.json({ error: "update failed" }, 500);
+  let updated = popcast;
 
-  return c.json({
-    id: updated.id,
-    configs: updated.configs,
-    defaultConfigId: updated.defaultConfigId,
-  });
+  // ── saved configs ───────────────────────────────────────
+  if (body.configs !== undefined) {
+    if (!Array.isArray(body.configs)) {
+      return c.json({ error: "configs must be an array" }, 400);
+    }
+    const defaultConfigId = body.defaultConfigId ?? popcast.defaultConfigId;
+    const afterConfigs = updatePopcastConfigs(popcast.id, body.configs, defaultConfigId);
+    if (!afterConfigs) return c.json({ error: "update failed" }, 500);
+    updated = afterConfigs;
+  }
+
+  // ── metadata: title, description, speaker names + colors ─
+  const touchesMeta =
+    body.title !== undefined || body.description !== undefined || body.speakers !== undefined;
+
+  if (touchesMeta) {
+    const patch: { title?: string; description?: string | null; speakers?: Speaker[] } = {};
+
+    if (body.title !== undefined) {
+      const title = typeof body.title === "string" ? body.title.trim() : "";
+      if (!title) return c.json({ error: "title cannot be empty" }, 400);
+      if (title.length > TITLE_MAX) {
+        return c.json({ error: `title must be ${TITLE_MAX} characters or fewer` }, 400);
+      }
+      patch.title = title;
+    }
+
+    if (body.description !== undefined) {
+      const description =
+        body.description === null ? "" : String(body.description ?? "").trim();
+      if (description.length > DESCRIPTION_MAX) {
+        return c.json({ error: `description must be ${DESCRIPTION_MAX} characters or fewer` }, 400);
+      }
+      patch.description = description || null;
+    }
+
+    if (body.speakers !== undefined) {
+      const merged = mergeSpeakerEdits(updated.speakers, body.speakers);
+      if (!merged.ok) return c.json({ error: merged.error }, 400);
+      patch.speakers = merged.speakers;
+    }
+
+    const afterMeta = updatePopcastMeta(popcast.id, patch);
+    if (!afterMeta) return c.json({ error: "update failed" }, 500);
+    updated = afterMeta;
+  }
+
+  return c.json(updated);
 });
 
 // ── Audio Upload & Transcription Jobs ─────────────────────

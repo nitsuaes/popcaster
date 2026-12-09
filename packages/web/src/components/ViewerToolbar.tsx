@@ -1,4 +1,4 @@
-import type { SortBy, Speaker, Config } from "@popcaster/shared";
+import type { Config, SortBy, Speaker } from "@popcaster/shared";
 import { ConfigPanel } from "./ConfigPanel";
 
 interface Props {
@@ -20,6 +20,9 @@ interface Props {
   configs: Config[];
   onLoadConfig: (config: Config) => void;
   onSaveConfig: (name: string) => void;
+  onExportConfigs: () => void;
+  onImportConfigs: (text: string) => Promise<string>;
+  saveRequest?: number;
   savedPosition?: { bubbleId: string; timeMs: number } | null;
   onResume?: () => void;
   onDismissSavedPosition?: () => void;
@@ -44,6 +47,9 @@ export function ViewerToolbar({
   configs,
   onLoadConfig,
   onSaveConfig,
+  onExportConfigs,
+  onImportConfigs,
+  saveRequest,
   savedPosition,
   onResume,
   onDismissSavedPosition,
@@ -56,23 +62,14 @@ export function ViewerToolbar({
           <button type="button" className="btn btn-small" onClick={onResume}>
             ▶ Resume
           </button>
-          <button
-            type="button"
-            className="btn btn-small"
-            onClick={onDismissSavedPosition}
-            aria-label="Dismiss resume"
-          >
+          <button type="button" className="btn btn-small" onClick={onDismissSavedPosition} aria-label="Dismiss resume">
             ✗
           </button>
         </div>
       )}
       <label className="sort-select">
         Sort:
-        <select
-          value={sortBy}
-          onChange={(e) => onSortChange(e.target.value as SortBy)}
-          aria-label="Sort bubbles"
-        >
+        <select value={sortBy} onChange={(e) => onSortChange(e.target.value as SortBy)} aria-label="Sort bubbles">
           <option value="timestamp">Timestamp</option>
           <option value="speaker">Speaker</option>
           <option value="topic">Topic</option>
@@ -142,6 +139,9 @@ export function ViewerToolbar({
         configs={configs}
         onLoadConfig={onLoadConfig}
         onSaveConfig={onSaveConfig}
+        onExportConfigs={onExportConfigs}
+        onImportConfigs={onImportConfigs}
+        saveRequest={saveRequest}
       />
     </div>
   );

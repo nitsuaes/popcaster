@@ -1,7 +1,8 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import type { Popcast } from "@popcaster/shared";
 import { PopcastViewer } from "../components/PopcastViewer";
 import { DeleteButton } from "../components/DeleteButton";
+import { MetadataEditor } from "../components/MetadataEditor";
 
 export function HomePage() {
   const [popcasts, setPopcasts] = useState<Popcast[]>([]);
@@ -9,6 +10,29 @@ export function HomePage() {
   const [loading, setLoading] = useState(true);
   const [sidebarMsg, setSidebarMsg] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
+  const [editing, setEditing] = useState(false);
+  const searchRef = useRef<HTMLInputElement>(null);
+
+  // `l` jumps to the library search, unless the user is already typing.
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key.toLowerCase() !== "l") return;
+      if (document.querySelector('[aria-modal="true"]')) return;
+      const t = e.target;
+      if (
+        t instanceof HTMLElement &&
+        (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)
+      ) {
+        return;
+      }
+      e.preventDefault();
+      searchRef.current?.focus();
+      searchRef.current?.select();
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   useEffect(() => {
     fetch("/api/popcasts")
@@ -45,6 +69,7 @@ export function HomePage() {
       }
     }
     setSidebarMsg("");
+    setEditing(false);
     setPopcasts((prev) => prev.filter((p) => p.id !== id));
     setSelectedId((sel) => (sel === id ? null : sel));
   }, []);
@@ -69,8 +94,9 @@ export function HomePage() {
           <h2>Library</h2>
           <div className="sidebar-search">
             <input
+              ref={searchRef}
               type="text"
-              placeholder="Search popcasts…"
+              placeholder="Search popcasts…  (l)"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               aria-label="Search library"
@@ -119,8 +145,27 @@ export function HomePage() {
                     <p className="viewer-desc">{selected.description}</p>
                   )}
                 </div>
+                <button
+                  type="button"
+                  className="btn btn-small"
+                  onClick={() => setEditing(true)}
+                  aria-label={`Edit details of ${selected.title}`}
+                >
+                  ✏️ Edit
+                </button>
               </div>
               <PopcastViewer key={selected.id} popcast={selected} />
+
+              {editing && (
+                <MetadataEditor
+                  popcast={selected}
+                  onClose={() => setEditing(false)}
+                  onSaved={(updated) => {
+                    setPopcasts((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+                    setEditing(false);
+                  }}
+                />
+              )}
             </>
           ) : (
             <div className="empty-state">

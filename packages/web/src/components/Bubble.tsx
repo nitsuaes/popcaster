@@ -9,32 +9,31 @@ interface Props {
   played: boolean;
   onPlay: (bubble: BubbleType) => void;
   onTogglePin: (bubble: BubbleType) => void;
+  focused?: boolean;
 }
 
-export function Bubble({
-  bubble,
-  speaker,
-  isPlaying,
-  pinned,
-  played,
-  onPlay,
-  onTogglePin,
-}: Props) {
+export function Bubble({ bubble, speaker, isPlaying, pinned, played, onPlay, onTogglePin, focused = false }: Props) {
   const color = speaker?.color ?? speakerColor(speaker?.name ?? bubble.speakerId);
   const speakerName = speaker?.name ?? `Speaker ${bubble.speakerId}`;
 
   return (
     <article
-      className={`bubble${pinned ? " pinned" : ""}${isPlaying ? " playing" : ""}`}
+      className={`bubble${pinned ? " pinned" : ""}${isPlaying ? " playing" : ""}${focused ? " focused" : ""}`}
+      data-bubble-id={bubble.id}
       style={{ borderLeftColor: color }}
       aria-label={`${speakerName} at ${formatTime(bubble.startOffsetMs)}`}
+      aria-current={focused ? "true" : undefined}
     >
       <header className="bubble-header">
         <span className="bubble-speaker" style={{ color }}>
           {speakerName}
         </span>
         <span className="bubble-time">
-          {isPlaying ? "speaking…" : played ? `${formatTime(bubble.startOffsetMs)} · played` : formatTime(bubble.startOffsetMs)}
+          {isPlaying
+            ? "speaking…"
+            : played
+              ? `${formatTime(bubble.startOffsetMs)} · played`
+              : formatTime(bubble.startOffsetMs)}
         </span>
       </header>
 

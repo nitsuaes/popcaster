@@ -1,5 +1,5 @@
-import { useState } from "react";
 import type { Config, SortBy } from "@popcaster/shared";
+import { useEffect, useRef, useState } from "react";
 
 interface Props {
   blocklist: string[];
@@ -10,6 +10,10 @@ interface Props {
   configs: Config[];
   onLoadConfig: (config: Config) => void;
   onSaveConfig: (name: string) => void;
+  onExportConfigs: () => void;
+  onImportConfigs: (text: string) => Promise<string>;
+  /** Bumped by a keyboard shortcut to open the save dialog. */
+  saveRequest?: number;
 }
 
 /**
@@ -26,11 +30,34 @@ export function ConfigPanel({
   configs,
   onLoadConfig,
   onSaveConfig,
+  onExportConfigs,
+  onImportConfigs,
+  saveRequest = 0,
 }: Props) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState("");
   const [saveName, setSaveName] = useState("");
   const [showSaveDialog, setShowSaveDialog] = useState(false);
+  const [ioMsg, setIoMsg] = useState("");
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  // Let `s` (save config) reach the dialog without threading a ref through the tree.
+  useEffect(() => {
+    if (saveRequest > 0) {
+      setOpen(true);
+      setShowSaveDialog(true);
+    }
+  }, [saveRequest]);
+
+  async function handleImport(file: File) {
+    setIoMsg("Importing…");
+    try {
+      const msg = await onImportConfigs(await file.text());
+      setIoMsg(msg);
+    } catch (err) {
+      setIoMsg(err instanceof Error ? err.message : "Import failed");
+    }
+  }
 
   function addKeyword() {
     const kw = draft.trim().toLowerCase();
@@ -53,12 +80,7 @@ export function ConfigPanel({
 
   return (
     <div className="config-panel">
-      <button
-        type="button"
-        className="btn btn-secondary"
-        onClick={() => setOpen((o) => !o)}
-        aria-expanded={open}
-      >
+      <button type="button" className="btn btn-secondary" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
         ⚙️ Filters{blocklist.length > 0 ? ` (${blocklist.length})` : ""}
       </button>
 
@@ -87,20 +109,64 @@ export function ConfigPanel({
             </>
           )}
 
+          {/* Share configs section */}
+          <h3>Share configs</h3>
+          <p className="config-hint">
+            Export the saved configs as JSON, or load a file from another popcast. Speaker rules carry over by name.
+          </p>
+          <div className="config-io">
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => {
+                setIoMsg("");
+                onExportConfigs();
+              }}
+              disabled={configs.length === 0}
+              title={configs.length === 0 ? "Save a config first" : undefined}
+            >
+              ⬇️ Export
+            </button>
+            <button type="button" className="btn btn-secondary" onClick={() => fileRef.current?.click()}>
+              ⬆️ Import
+            </button>
+            <input
+              ref={fileRef}
+              type="file"
+              accept="application/json,.json"
+              className="visually-hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) void handleImport(file);
+                e.target.value = "";
+              }}
+              aria-label="Import configs from a JSON file"
+            />
+          </div>
+          {ioMsg && <p className="config-io-msg">{ioMsg}</p>}
+
+          {configs.length > 0 && <hr className="config-divider" />}
+
           {/* Current state summary */}
           <h3>Current view</h3>
           <p className="config-hint">
             Sort: <strong>{sortBy}</strong> · Speakers: <strong>{activeSpeakerIds.size}</strong> active
-            {activeTopicCount > 0 && <> · Topics: <strong>{activeTopicCount}</strong></>}
-            {blocklist.length > 0 && <> · Blocked: <strong>{blocklist.length}</strong></>}
+            {activeTopicCount > 0 && (
+              <>
+                {" "}
+                · Topics: <strong>{activeTopicCount}</strong>
+              </>
+            )}
+            {blocklist.length > 0 && (
+              <>
+                {" "}
+                · Blocked: <strong>{blocklist.length}</strong>
+              </>
+            )}
           </p>
 
           {!showSaveDialog ? (
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={() => setShowSaveDialog(true)}
-            >
+            <button type="button" className="btn btn-secondary" onClick={() => setShowSaveDialog(true)}>
               💾 Save current view as config…
             </button>
           ) : (
@@ -129,9 +195,7 @@ export function ConfigPanel({
 
           {/* Blocklist editor */}
           <h3>Blocked keywords</h3>
-          <p className="config-hint">
-            Bubbles containing any of these words are hidden from the stream.
-          </p>
+          <p className="config-hint">Bubbles containing any of these words are hidden from the stream.</p>
 
           <div className="blocklist-input">
             <input
@@ -154,11 +218,7 @@ export function ConfigPanel({
               blocklist.map((kw) => (
                 <span key={kw} className="blocklist-tag">
                   {kw}
-                  <button
-                    type="button"
-                    onClick={() => removeKeyword(kw)}
-                    aria-label={`Remove ${kw} from blocklist`}
-                  >
+                  <button type="button" onClick={() => removeKeyword(kw)} aria-label={`Remove ${kw} from blocklist`}>
                     ×
                   </button>
                 </span>

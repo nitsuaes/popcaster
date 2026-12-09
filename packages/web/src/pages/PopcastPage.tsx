@@ -1,14 +1,16 @@
-import { useState, useEffect } from "react";
-import { useParams } from "react-router-dom";
 import type { Popcast } from "@popcaster/shared";
-import { PopcastViewer } from "../components/PopcastViewer";
+import { useEffect, useState } from "react";
+import { useParams } from "react-router-dom";
 import { DeleteButton } from "../components/DeleteButton";
+import { MetadataEditor } from "../components/MetadataEditor";
+import { PopcastViewer } from "../components/PopcastViewer";
 
 export function PopcastPage() {
   const { id } = useParams<{ id: string }>();
   const [popcast, setPopcast] = useState<Popcast | null>(null);
   const [loading, setLoading] = useState(true);
   const [deleteError, setDeleteError] = useState("");
+  const [editing, setEditing] = useState(false);
 
   useEffect(() => {
     if (!id) {
@@ -33,10 +35,20 @@ export function PopcastPage() {
   return (
     <div className="app">
       <header className="app-header">
-        <a href="/" className="btn btn-secondary">← Back</a>
+        <a href="/" className="btn btn-secondary">
+          ← Back
+        </a>
         <h1>{popcast.title}</h1>
         <div className="toolbar-spacer" />
         {deleteError && <span className="sidebar-msg">{deleteError}</span>}
+        <button
+          type="button"
+          className="btn btn-secondary"
+          onClick={() => setEditing(true)}
+          aria-label="Edit popcast details"
+        >
+          ✏️ Edit
+        </button>
         <DeleteButton
           label="Delete this popcast"
           onDelete={async () => {
@@ -47,6 +59,17 @@ export function PopcastPage() {
           onError={(msg) => setDeleteError(`Couldn't delete: ${msg}`)}
         />
       </header>
+
+      {editing && (
+        <MetadataEditor
+          popcast={popcast}
+          onClose={() => setEditing(false)}
+          onSaved={(updated) => {
+            setPopcast(updated);
+            setEditing(false);
+          }}
+        />
+      )}
 
       <main className="app-main">
         <div className="app-content">

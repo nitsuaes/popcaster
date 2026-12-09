@@ -6,6 +6,8 @@ import { usePersistentState } from "../hooks/usePersistentState";
 import { BubbleList } from "./BubbleList";
 import { ViewerToolbar } from "./ViewerToolbar";
 import { PlaybackBar } from "./PlaybackBar";
+import { ShortcutsHelp } from "./ShortcutsHelp";
+import { buildBundle, bundleToJson, parseBundle } from "../lib/configBundle";
 import type { BubbleState, BubbleStates } from "../state/viewer";
 import { DEFAULT_BUBBLE_STATE } from "../state/viewer";
 
@@ -123,6 +125,17 @@ export function PopcastViewer({ popcast }: Props) {
       }).length,
     [popcast.bubbles, bubbleStates]
   );
+
+  // ── Keyboard focus within the stream ────────────────────
+  const [focusedIdx, setFocusedIdx] = useState(-1);
+  const [showHelp, setShowHelp] = useState(false);
+  const [saveRequest, setSaveRequest] = useState(0);
+  const focusedId = focusedIdx >= 0 ? (orderedVisible[focusedIdx]?.id ?? null) : null;
+
+  // Filters and pops can shrink the stream; keep the pointer inside it.
+  useEffect(() => {
+    setFocusedIdx((i) => (i < 0 ? i : Math.min(i, orderedVisible.length - 1)));
+  }, [orderedVisible.length]);
 
   // ── Playback ────────────────────────────────────────────
   const { supported, playingId, activeSource, play, cancel, setOnEnd, hasOriginalAudio } = usePlayback(popcast.audioUrl);
@@ -376,6 +389,164 @@ export function PopcastViewer({ popcast }: Props) {
     }
   }, [sortBy, activeSpeakerSet, activeTopicSet, allTopics, blocklist, configs, popcast.id, popcast.speakers]);
 
+  // ── Config sharing ──────────────────────────────────────
+  const handleExportConfigs = useCallback(() => {
+    const blob = new Blob([bundleToJson(buildBundle(popcast, configs))], {
+      type: "application/json",
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${popcast.title.replace(/[^a-z0-9]/gi, "_").toLowerCase()}_configs.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }, [popcast, configs]);
+
+  /** Returns a one-line summary for the panel; throws with a readable message on failure. */
+  const handleImportConfigs = useCallback(
+    async (text: string): Promise<string> => {
+      const { configs: incoming, droppedSpeakerRules, unmatchedTopicRules } = parseBundle(text, popcast);
+      const updated = [...configs, ...incoming];
+      setConfigs(updated);
+      try {
+        const res = await fetch(`/api/popcasts/${popcast.id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ configs: updated }),
+        });
+        if (!res.ok) throw new Error(`server responded ${res.status}`);
+      } catch (err) {
+        setConfigs(configs); // nothing landed server-side, so don't pretend it did
+        throw new Error(
+          `couldn't save the imported configs (${err instanceof Error ? err.message : "network error"})`
+        );
+      }
+      const notes = [`${incoming.length} config${incoming.length === 1 ? "" : "s"} imported`];
+      if (droppedSpeakerRules > 0) {
+        notes.push(
+          `${droppedSpeakerRules} speaker rule${droppedSpeakerRules === 1 ? "" : "s"} skipped (no speaker with that name here)`
+        );
+      }
+      if (unmatchedTopicRules > 0) {
+        notes.push(
+          `${unmatchedTopicRules} topic rule${unmatchedTopicRules === 1 ? "" : "s"} name no topic here — loading it may hide every bubble`
+        );
+      }
+      return notes.join(" · ");
+    },
+    [popcast, configs]
+  );
+
+  // ── Keyboard shortcuts ──────────────────────────────────
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target;
+      if (
+        target instanceof HTMLElement &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return; // typing wins
+      }
+
+      const key = e.key;
+      if (key === "?") {
+        e.preventDefault();
+        setShowHelp((v) => !v);
+        return;
+      }
+      if (key === "Escape") {
+        if (showHelp) setShowHelp(false);
+        else setFocusedIdx(-1);
+        return;
+      }
+      if (showHelp) return;
+      // A modal elsewhere on the page (e.g. the metadata editor) owns the keyboard.
+      if (document.querySelector('[aria-modal="true"]')) return;
+
+      const bubble = focusedIdx >= 0 ? orderedVisible[focusedIdx] : undefined;
+
+      switch (key) {
+        case "j":
+        case "ArrowDown":
+          e.preventDefault();
+          setFocusedIdx(
+            focusedIdx < 0 ? 0 : Math.min(focusedIdx + 1, orderedVisible.length - 1)
+          );
+          return;
+        case "k":
+        case "ArrowUp":
+          e.preventDefault();
+          setFocusedIdx(focusedIdx < 0 ? orderedVisible.length - 1 : Math.max(focusedIdx - 1, 0));
+          return;
+        case " ":
+        case "Enter": {
+          // Space/Enter belong to whatever control already has DOM focus.
+          if (target instanceof HTMLElement && target.closest("button, a, [tabindex]")) return;
+          e.preventDefault();
+          if (bubble) {
+            playSingle(bubble);
+          } else if (isAutoPlaying) {
+            stop();
+          } else {
+            playAll();
+          }
+          return;
+        }
+        case "a":
+        case "A":
+          e.preventDefault();
+          if (isAutoPlaying) stop();
+          else playAll();
+          return;
+        case "p":
+        case "P":
+          if (bubble) {
+            e.preventDefault();
+            togglePin(bubble);
+          }
+          return;
+        case "x":
+        case "X":
+          if (bubble) {
+            e.preventDefault();
+            markPlayed(bubble.id);
+          }
+          return;
+        case "r":
+        case "R":
+          if (poppedCount > 0) {
+            e.preventDefault();
+            restorePopped();
+          }
+          return;
+        case "s":
+        case "S":
+          e.preventDefault();
+          setSaveRequest((n) => n + 1);
+          return;
+      }
+    }
+
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [
+    focusedIdx,
+    orderedVisible,
+    showHelp,
+    isAutoPlaying,
+    poppedCount,
+    playSingle,
+    playAll,
+    stop,
+    togglePin,
+    markPlayed,
+    restorePopped,
+  ]);
+
   return (
     <div className="popcast-viewer">
       <ViewerToolbar
@@ -397,6 +568,9 @@ export function PopcastViewer({ popcast }: Props) {
         configs={configs}
         onLoadConfig={handleLoadConfig}
         onSaveConfig={handleSaveConfig}
+        onExportConfigs={handleExportConfigs}
+        onImportConfigs={handleImportConfigs}
+        saveRequest={saveRequest}
         savedPosition={savedPosition}
         onResume={resumePlayback}
         onDismissSavedPosition={() => setSavedPosition(null)}
@@ -409,6 +583,7 @@ export function PopcastViewer({ popcast }: Props) {
         playingId={playingId}
         onPlay={playSingle}
         onTogglePin={togglePin}
+        focusedId={focusedId}
         emptyMessage={
           poppedCount > 0
             ? "All matching bubbles have popped. Use “Restore popped” to bring them back."
@@ -426,7 +601,10 @@ export function PopcastViewer({ popcast }: Props) {
         hasOriginalAudio={hasOriginalAudio}
         onPlayAll={playAll}
         onStop={stop}
+        onShowShortcuts={() => setShowHelp(true)}
       />
+
+      {showHelp && <ShortcutsHelp onClose={() => setShowHelp(false)} />}
     </div>
   );
 }

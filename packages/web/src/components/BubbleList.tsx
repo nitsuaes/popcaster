@@ -1,7 +1,8 @@
 import type { Bubble as BubbleType, Speaker } from "@popcaster/shared";
-import { Bubble } from "./Bubble";
+import { useEffect, useRef } from "react";
 import type { BubbleStates } from "../state/viewer";
 import { DEFAULT_BUBBLE_STATE } from "../state/viewer";
+import { Bubble } from "./Bubble";
 
 interface Props {
   bubbles: BubbleType[];
@@ -11,6 +12,8 @@ interface Props {
   onPlay: (bubble: BubbleType) => void;
   onTogglePin: (bubble: BubbleType) => void;
   emptyMessage?: string;
+  /** Bubble the keyboard is pointing at (see the shortcut list, `?`). */
+  focusedId?: string | null;
 }
 
 export function BubbleList({
@@ -21,12 +24,21 @@ export function BubbleList({
   onPlay,
   onTogglePin,
   emptyMessage = "No bubbles match the current filters.",
+  focusedId,
 }: Props) {
   const speakerMap = new Map(speakers.map((s) => [s.id, s]));
+  const streamRef = useRef<HTMLDivElement>(null);
+
+  // Keep the keyboard-focused bubble on screen.
+  useEffect(() => {
+    if (!focusedId || !streamRef.current) return;
+    const el = streamRef.current.querySelector<HTMLElement>(`[data-bubble-id="${focusedId}"]`);
+    el?.scrollIntoView({ block: "nearest" });
+  }, [focusedId]);
 
   return (
     <div className="bubble-list">
-      <div className="bubble-stream">
+      <div className="bubble-stream" ref={streamRef}>
         {bubbles.length === 0 ? (
           <p className="empty-state">{emptyMessage}</p>
         ) : (
@@ -42,6 +54,7 @@ export function BubbleList({
                 played={state.played}
                 onPlay={onPlay}
                 onTogglePin={onTogglePin}
+                focused={bubble.id === focusedId}
               />
             );
           })

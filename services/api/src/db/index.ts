@@ -58,6 +58,9 @@ const deleteStmt = db.prepare("DELETE FROM popcasts WHERE id = ?");
 const updateConfigsStmt = db.prepare(
   "UPDATE popcasts SET configs = ?, default_config_id = ? WHERE id = ?"
 );
+const updateMetaStmt = db.prepare(
+  "UPDATE popcasts SET title = ?, description = ?, speakers = ? WHERE id = ?"
+);
 
 // ── Helpers ────────────────────────────────────────────────
 function toPopcast(r: Record<string, unknown>): Popcast {
@@ -161,6 +164,30 @@ export function updatePopcastConfigs(
     id
   );
   if (result.changes === 0) return undefined;
+  return getPopcast(id);
+}
+
+/**
+ * Update the human-editable metadata (title, description, speaker names/colors).
+ * Omitted fields keep their current value; `description: null` clears it.
+ * Speaker ids are never changed here — bubbles reference them.
+ */
+export function updatePopcastMeta(
+  id: string,
+  patch: { title?: string; description?: string | null; speakers?: Speaker[] }
+): Popcast | undefined {
+  const existing = getPopcast(id);
+  if (!existing) return undefined;
+
+  const description =
+    patch.description === undefined ? (existing.description ?? null) : patch.description;
+
+  updateMetaStmt.run(
+    patch.title ?? existing.title,
+    description,
+    JSON.stringify(patch.speakers ?? existing.speakers),
+    id
+  );
   return getPopcast(id);
 }
 
