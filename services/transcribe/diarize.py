@@ -27,6 +27,35 @@ EMBEDDING_MODEL = "pyannote/wespeaker-voxceleb-resnet34-LM"
 PIPELINE_MODEL = "pyannote/speaker-diarization-3.1"
 
 # ── Embedding backend tuning ──────────────────────────────────
+# Quality profiles: fast → balanced → quality
+# Faster diarization trades accuracy for speed; quality mode runs multiple passes.
+DIARIZATION_PROFILES = {
+    "fast": {
+        "window_s": 2.0,           # coarser windows, fewer embeddings
+        "step_s": 1.0,
+        "cluster_threshold": 0.75, # more aggressive merging
+        "min_window_rms": 0.02,
+        "min_turn_s": 1.5,         # ignore very short turns
+        "min_cluster_run": 2,      # accept smaller clusters
+    },
+    "balanced": {
+        "window_s": 1.5,
+        "step_s": 0.75,
+        "cluster_threshold": 0.7,
+        "min_window_rms": 0.01,
+        "min_turn_s": 1.0,
+        "min_cluster_run": 3,
+    },
+    "quality": {
+        "window_s": 1.0,           # finer windows, more accurate
+        "step_s": 0.5,
+        "cluster_threshold": 0.65, # less aggressive merging
+        "min_window_rms": 0.005,
+        "min_turn_s": 0.5,         # preserve short turns
+        "min_cluster_run": 4,      # require stable clusters
+    },
+}
+
 WINDOW_S = 1.5           # embedding window; shorter = finer turns, noisier vectors
 STEP_S = 0.75            # window hop
 CLUSTER_THRESHOLD = 0.7  # cosine distance; raise to merge more, lower to split more
@@ -231,7 +260,24 @@ def diarize_pipeline(wav_path: Path, num_speakers: int | None = None) -> list[di
     return [{"start": s, "end": e, "speaker": order[lab]} for s, e, lab in turns]
 
 
-def diarize(wav_path: Path, num_speakers: int | None = None) -> list[dict]:
+def diarize(wav_path: Path, num_speakers: int | None = None, quality: str = "balanced") -> list[dict]:
+    """Diarize audio with configurable quality.
+
+    quality: "fast" (low CPU), "balanced" (default), or "quality" (high CPU)
+    """
+    global WINDOW_S, STEP_S, CLUSTER_THRESHOLD, MIN_WINDOW_RMS, MIN_TURN_S, MIN_CLUSTER_RUN
+
+    if quality not in DIARIZATION_PROFILES:
+        quality = "balanced"
+
+    profile = DIARIZATION_PROFILES[quality]
+    WINDOW_S = profile["window_s"]
+    STEP_S = profile["step_s"]
+    CLUSTER_THRESHOLD = profile["cluster_threshold"]
+    MIN_WINDOW_RMS = profile["min_window_rms"]
+    MIN_TURN_S = profile["min_turn_s"]
+    MIN_CLUSTER_RUN = profile["min_cluster_run"]
+
     backend = os.environ.get("POPCASTER_DIARIZER", "embedding").lower()
     if backend == "pipeline":
         return diarize_pipeline(wav_path, num_speakers)

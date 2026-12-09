@@ -270,14 +270,27 @@ def lda_topics(bubble_texts: list[str], n_topics: int = 5) -> list[list[str]]:
     return results
 
 
-def build_popcast(title: str, bubbles_raw: list[list[dict]]) -> dict:
-    """Assemble a CreatePopcastRequest-shaped document."""
+def build_popcast(title: str, bubbles_raw: list[list[dict]], topic_count: str = "auto", skip_speakers: set[str] | None = None) -> dict:
+    """Assemble a CreatePopcastRequest-shaped document.
+
+    topic_count: "auto" (heuristic), "few" (3-5), "many" (6-8)
+    skip_speakers: set of speaker names to exclude from bubbles
+    """
+    if skip_speakers is None:
+        skip_speakers = set()
+
     texts = [join_words(b) for b in bubbles_raw]
     all_keywords = tfidf_keywords(texts)
 
-    # Topic extraction: heuristic n_topics based on bubble count
+    # Topic extraction: map topic_count to n_topics
     n_bubbles = len(texts)
-    n_topics = max(3, min(8, n_bubbles // 6))
+    if topic_count == "few":
+        n_topics = max(3, min(5, n_bubbles // 6))
+    elif topic_count == "many":
+        n_topics = max(6, min(8, n_bubbles // 6))
+    else:  # "auto" (default)
+        n_topics = max(3, min(8, n_bubbles // 6))
+
     all_topics = lda_topics(texts, n_topics)
     print(f"Extracted {n_topics} topics across {n_bubbles} bubbles")
 
@@ -290,11 +303,16 @@ def build_popcast(title: str, bubbles_raw: list[list[dict]]) -> dict:
 
     bubbles = []
     for words, text, keywords, topics in zip(bubbles_raw, texts, all_keywords, all_topics):
+        # Skip bubbles whose speaker is in the skip list
+        speaker_id = speaker_ids[words[0].get("speaker", 0)]
+        if any(skip_name in text or skip_name in speaker_id for skip_name in skip_speakers):
+            continue
+
         start_ms = round(words[0]["start"] * 1000)
         end_ms = round(words[-1]["end"] * 1000)
         bubbles.append({
             "id": "bbl-" + uuid.uuid4().hex[:12],
-            "speakerId": speaker_ids[words[0].get("speaker", 0)],
+            "speakerId": speaker_id,
             "text": text,
             "startOffsetMs": start_ms,
             "durationMs": max(end_ms - start_ms, 1),
@@ -350,13 +368,34 @@ def main() -> None:
         "--no-diarize", action="store_true",
         help="Skip speaker detection; attribute everything to one speaker",
     )
+    ap.add_argument(
+        "--diarization", choices=["fast", "balanced", "quality"], default="balanced",
+        help="Diarization quality (fast/balanced/quality; default: balanced)",
+    )
+    ap.add_argument(
+        "--topic-count", choices=["auto", "few", "many"], default="auto",
+        help="Topic extraction strategy (auto/few/many; default: auto)",
+    )
+    ap.add_argument(
+        "--skip-speakers", metavar="JSON",
+        help='Skip speaker names from bubbles; JSON list e.g. \'["Music", "Background"]\'',
+    )
     args = ap.parse_args()
 
     if not args.input.is_file():
         fail(f"input not found: {args.input}")
     if args.speakers is not None and args.speakers < 1:
         fail("--speakers must be at least 1")
+
     title = args.title or args.input.stem
+
+    # Parse skip-speakers list
+    skip_speakers: set[str] = set()
+    if args.skip_speakers:
+        try:
+            skip_speakers = set(json.loads(args.skip_speakers))
+        except (json.JSONDecodeError, TypeError):
+            fail(f"--skip-speakers must be valid JSON: {args.skip_speakers}")
 
     with tempfile.TemporaryDirectory() as tmp:
         wav = Path(tmp) / "normalized.wav"
@@ -373,8 +412,8 @@ def main() -> None:
         else:
             from diarize import diarize  # deferred: heavy import (torch)
 
-            print("Detecting speakers…")
-            segments = diarize(wav, args.speakers)
+            print(f"Detecting speakers (quality: {args.diarization})…")
+            segments = diarize(wav, args.speakers, quality=args.diarization)
         label_words(words, segments)
         fix_turn_orphans(words)
 
@@ -382,7 +421,7 @@ def main() -> None:
     print(f"Detected {n_speakers} speaker{'s' if n_speakers != 1 else ''}")
 
     bubbles_raw = split_bubbles(words)
-    payload = build_popcast(title, bubbles_raw)
+    payload = build_popcast(title, bubbles_raw, topic_count=args.topic_count, skip_speakers=skip_speakers)
     duration_s = words[-1]["end"]
     print(f"Built {len(payload['bubbles'])} bubbles from {duration_s:.1f}s of audio")
 

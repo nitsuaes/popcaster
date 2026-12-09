@@ -575,6 +575,88 @@ body {
   outline-offset: 2px;
 }
 
+/* ── Transcription settings ───────────────────────── */
+.settings-group {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.75rem;
+  cursor: pointer;
+}
+
+.settings-group summary {
+  font-size: 0.85rem;
+  font-weight: 500;
+  user-select: none;
+}
+
+.settings-group summary:hover { color: var(--accent-h); }
+
+.settings-content {
+  margin-top: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+}
+
+.settings-content small {
+  display: block;
+  font-size: 0.7rem;
+  color: var(--muted);
+  margin-top: 0.2rem;
+}
+
+.skip-speakers-input {
+  display: flex;
+  gap: 0.3rem;
+  margin-top: 0.4rem;
+}
+
+.skip-speakers-input input {
+  flex: 1;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 0.3rem 0.5rem;
+  font-size: 0.8rem;
+  font-family: inherit;
+}
+
+.skip-speakers-input input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.skip-speakers-tags {
+  display: flex;
+  gap: 0.3rem;
+  flex-wrap: wrap;
+  margin-top: 0.4rem;
+}
+
+.skip-speaker-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.7rem;
+  padding: 0.15rem 0.45rem;
+  border-radius: 999px;
+  background: rgba(99, 102, 241, 0.15);
+  color: var(--accent-h);
+}
+
+.skip-speaker-tag button {
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: var(--accent-h);
+  font-size: 0.85rem;
+  padding: 0;
+  line-height: 1;
+}
+
 .drop-zone {
   border: 2px dashed var(--border);
   border-radius: var(--radius);

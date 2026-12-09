@@ -150,6 +150,15 @@ app.post("/api/upload", async (c) => {
   const formData = await c.req.formData();
   const file = formData.get("file");
   const title = formData.get("title")?.toString() ?? "Untitled";
+  const diarization = formData.get("diarization")?.toString() ?? "balanced";
+  const topicCount = formData.get("topicCount")?.toString() ?? "auto";
+  const skipSpeakersJson = formData.get("skipSpeakers")?.toString() ?? "[]";
+  let skipSpeakers: string[] = [];
+  try {
+    skipSpeakers = JSON.parse(skipSpeakersJson);
+  } catch {
+    // ignore malformed JSON
+  }
 
   if (!file || !(file instanceof File)) {
     return c.json({ error: "no audio file provided" }, 400);
@@ -179,8 +188,8 @@ app.post("/api/upload", async (c) => {
   jobs.set(jobId, job);
   insertJob(jobId, file.name, filePath, title);
 
-  // Queue for processing
-  processJob(jobId);
+  // Queue for processing — pass transcription settings along
+  processJob(jobId, { diarization, topicCount, skipSpeakers });
 
   return c.json({ jobId, title: job.title, filename: file.name }, 201);
 });
@@ -403,7 +412,13 @@ app.get("/api/popcasts/:id/audio/slice", async (c) => {
 // ── Job processing (spawns Python transcribe.py) ───────────
 const TRANSCRIBE_PY = process.env.POPCASTER_TRANSCRIBE ?? path.resolve(import.meta.dir, "../../transcribe/transcribe.py");
 
-function processJob(jobId: string): void {
+interface TranscriptionSettings {
+  diarization?: string;
+  topicCount?: string;
+  skipSpeakers?: string[];
+}
+
+function processJob(jobId: string, settings?: TranscriptionSettings): void {
   const job = jobs.get(jobId);
   if (!job) return;
 
@@ -412,6 +427,13 @@ function processJob(jobId: string): void {
   console.log(`[Job ${jobId}] Starting transcription for ${job.filename}`);
 
   const args = [TRANSCRIBE_PY, job.filePath, "--title", job.title];
+
+  // Add transcription settings as CLI args
+  if (settings?.diarization) args.push("--diarization", settings.diarization);
+  if (settings?.topicCount) args.push("--topic-count", settings.topicCount);
+  if (settings?.skipSpeakers && settings.skipSpeakers.length > 0) {
+    args.push("--skip-speakers", JSON.stringify(settings.skipSpeakers));
+  }
 
   const proc = spawn("uv", ["run", ...args], {
     // import.meta.dir = services/api/src → three levels up is the repo root

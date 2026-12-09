@@ -27,7 +27,22 @@ export function CreatePage() {
   const [jobId, setJobId] = useState<string | null>(null);
   const [jobStatus, setJobStatus] = useState<string>("");
 
-  // Recording state
+  // Transcription settings (persisted in localStorage)
+  const [diarizationQuality, setDiarizationQuality] = useState<"fast" | "balanced" | "quality">(
+    () => (localStorage.getItem("transcribe:diarization") as any) || "balanced"
+  );
+  const [topicCount, setTopicCount] = useState<"auto" | "few" | "many">(
+    () => (localStorage.getItem("transcribe:topicCount") as any) || "auto"
+  );
+  const [skipSpeakers, setSkipSpeakers] = useState<string[]>(
+    () => JSON.parse(localStorage.getItem("transcribe:skipSpeakers") || "[]")
+  );
+
+  useEffect(() => {
+    localStorage.setItem("transcribe:diarization", diarizationQuality);
+    localStorage.setItem("transcribe:topicCount", topicCount);
+    localStorage.setItem("transcribe:skipSpeakers", JSON.stringify(skipSpeakers));
+  }, [diarizationQuality, topicCount, skipSpeakers]);
   const [mode, setMode] = useState<Mode>("upload");
   const [isRecording, setIsRecording] = useState(false);
   const [recordingTime, setRecordingTime] = useState(0);
@@ -130,6 +145,11 @@ export function CreatePage() {
     const formData = new FormData();
     formData.append("file", file);
     formData.append("title", title || file.name.replace(/\.[^.]+$/, ""));
+    formData.append("diarization", diarizationQuality);
+    formData.append("topicCount", topicCount);
+    if (skipSpeakers.length > 0) {
+      formData.append("skipSpeakers", JSON.stringify(skipSpeakers));
+    }
 
     try {
       const res = await fetch("/api/upload", { method: "POST", body: formData });
@@ -222,7 +242,78 @@ export function CreatePage() {
             </select>
           </div>
 
-          {/* Mode toggle */}
+          {/* Transcription settings */}
+          <details className="settings-group">
+            <summary>⚙️ Transcription settings</summary>
+            <div className="settings-content">
+              <div className="form-group">
+                <label htmlFor="diarization">Diarization quality</label>
+                <select
+                  id="diarization"
+                  value={diarizationQuality}
+                  onChange={(e) => setDiarizationQuality(e.target.value as any)}
+                  disabled={uploading || isRecording}
+                >
+                  <option value="fast">Fast (less accurate, low CPU)</option>
+                  <option value="balanced">Balanced (default)</option>
+                  <option value="quality">Quality (more accurate, high CPU)</option>
+                </select>
+                <small>Affects how well the transcriber distinguishes between speakers.</small>
+              </div>
+
+              <div className="form-group">
+                <label htmlFor="topicCount">Topic extraction</label>
+                <select
+                  id="topicCount"
+                  value={topicCount}
+                  onChange={(e) => setTopicCount(e.target.value as any)}
+                  disabled={uploading || isRecording}
+                >
+                  <option value="auto">Auto (heuristic based on length)</option>
+                  <option value="few">Few (3–5 topics)</option>
+                  <option value="many">Many (6–8 topics)</option>
+                </select>
+                <small>Cluster bubbles into topics for filtering.</small>
+              </div>
+
+              <div className="form-group">
+                <label>Skip speakers from transcript</label>
+                <small>Leave empty to include all detected speakers.</small>
+                <div className="skip-speakers-input">
+                  <input
+                    type="text"
+                    placeholder="e.g. 'Speaker 1', 'Music', 'Background'"
+                    disabled={uploading || isRecording}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        const val = (e.target as HTMLInputElement).value.trim();
+                        if (val && !skipSpeakers.includes(val)) {
+                          setSkipSpeakers([...skipSpeakers, val]);
+                          (e.target as HTMLInputElement).value = "";
+                        }
+                      }
+                    }}
+                  />
+                </div>
+                {skipSpeakers.length > 0 && (
+                  <div className="skip-speakers-tags">
+                    {skipSpeakers.map((s) => (
+                      <span key={s} className="skip-speaker-tag">
+                        {s}
+                        <button
+                          type="button"
+                          aria-label={`Remove ${s}`}
+                          onClick={() => setSkipSpeakers(skipSpeakers.filter((x) => x !== s))}
+                        >
+                          ×
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          </details>
           <div className="form-group">
             <label>Input method</label>
             <div className="mode-toggle">
