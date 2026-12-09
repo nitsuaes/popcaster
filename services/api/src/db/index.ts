@@ -29,6 +29,19 @@ db.exec(`
   )
 `);
 
+db.exec(`
+  CREATE TABLE IF NOT EXISTS jobs (
+    id          TEXT PRIMARY KEY,
+    filename    TEXT NOT NULL,
+    file_path   TEXT NOT NULL,
+    title       TEXT NOT NULL,
+    status      TEXT NOT NULL,
+    popcast_id  TEXT,
+    error       TEXT,
+    created_at  TEXT NOT NULL
+  )
+`);
+
 // ── Prepared statements ────────────────────────────────────
 const insertStmt = db.prepare(`
   INSERT INTO popcasts (id, title, description, source, schema_version, created_at,
@@ -141,4 +154,48 @@ export function updatePopcastConfigs(
 /** Close the database (call on shutdown) */
 export function closeDb(): void {
   db.close();
+}
+
+// ── Job persistence ────────────────────────────────────────
+
+export interface JobRow {
+  id: string;
+  filename: string;
+  file_path: string;
+  title: string;
+  status: string;
+  popcast_id: string | null;
+  error: string | null;
+  created_at: string;
+}
+
+const insertJobStmt = db.prepare(
+  "INSERT INTO jobs (id, filename, file_path, title, status, popcast_id, error, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+);
+const updateJobStatusStmt = db.prepare(
+  "UPDATE jobs SET status = ?, popcast_id = ?, error = ? WHERE id = ?"
+);
+const getJobStmt = db.prepare("SELECT * FROM jobs WHERE id = ?");
+const getStaleJobsStmt = db.prepare(
+  "SELECT * FROM jobs WHERE status IN ('pending', 'processing')"
+);
+
+/** Insert a new job record */
+export function insertJob(id: string, filename: string, filePath: string, title: string): void {
+  insertJobStmt.run(id, filename, filePath, title, "pending", null, null, new Date().toISOString());
+}
+
+/** Update a job's status (and optionally popcast_id / error) */
+export function updateJobStatus(id: string, status: string, popcastId?: string | null, error?: string | null): void {
+  updateJobStatusStmt.run(status, popcastId ?? null, error ?? null, id);
+}
+
+/** Get a job by ID */
+export function getJob(id: string): JobRow | undefined {
+  return getJobStmt.get(id) as JobRow | undefined;
+}
+
+/** Get all jobs that were in-flight when the server last shut down */
+export function getStaleJobs(): JobRow[] {
+  return getStaleJobsStmt.all() as JobRow[];
 }

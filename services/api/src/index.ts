@@ -3,7 +3,7 @@ import { serve } from "@hono/node-server";
 import { logger } from "hono/logger";
 import { cors } from "hono/cors";
 import { prettyJSON } from "hono/pretty-json";
-import { insertPopcast, getPopcast, listPopcasts, deletePopcast, updatePopcastConfigs, closeDb } from "./db/index.js";
+import { insertPopcast, getPopcast, listPopcasts, deletePopcast, updatePopcastConfigs, closeDb, insertJob, updateJobStatus, getJob, getStaleJobs } from "./db/index.js";
 import type { CreatePopcastRequest } from "@popcaster/shared";
 import { SCHEMA_VERSION } from "@popcaster/shared";
 import path from "node:path";
@@ -12,7 +12,7 @@ import os from "node:os";
 import { spawn } from "node:child_process";
 import { nanoid } from "nanoid";
 
-// ── Job store (in-memory; swap to DB later) ───────────────
+// ── Job store (DB-backed with in-memory cache) ────────────
 interface Job {
   id: string;
   filename: string;
@@ -25,6 +25,21 @@ interface Job {
 }
 const jobs = new Map<string, Job>();
 const UPLOADS_DIR = process.env.POPCASTER_UPLOADS ?? path.resolve(import.meta.dir, "../../uploads");
+
+// Recover in-flight jobs from the last server shutdown
+for (const row of getStaleJobs()) {
+  updateJobStatus(row.id, "error", null, "server restarted while job was in progress");
+  jobs.set(row.id, {
+    id: row.id,
+    filename: row.filename,
+    filePath: row.file_path,
+    title: row.title,
+    status: "error",
+    error: "server restarted while job was in progress",
+    createdAt: row.created_at,
+  });
+  console.log(`[Job ${row.id}] Marked as error (stale from previous run)`);
+}
 
 const app = new Hono();
 
@@ -140,6 +155,7 @@ app.post("/api/upload", async (c) => {
     createdAt: new Date().toISOString(),
   };
   jobs.set(jobId, job);
+  insertJob(jobId, file.name, filePath, title);
 
   // Queue for processing
   processJob(jobId);
@@ -149,8 +165,23 @@ app.post("/api/upload", async (c) => {
 
 // GET /api/jobs/:id
 app.get("/api/jobs/:id", (c) => {
-  const job = jobs.get(c.req.param("id"));
-  if (!job) return c.json({ error: "not found" }, 404);
+  let job = jobs.get(c.req.param("id"));
+  if (!job) {
+    // Fallback to DB for jobs created by other server instances
+    const row = getJob(c.req.param("id"));
+    if (!row) return c.json({ error: "not found" }, 404);
+    job = {
+      id: row.id,
+      filename: row.filename,
+      filePath: row.file_path,
+      title: row.title,
+      status: row.status as Job["status"],
+      popcastId: row.popcast_id ?? undefined,
+      error: row.error ?? undefined,
+      createdAt: row.created_at,
+    };
+    jobs.set(row.id, job);
+  }
   return c.json({
     id: job.id,
     status: job.status,
@@ -355,6 +386,7 @@ function processJob(jobId: string): void {
   if (!job) return;
 
   job.status = "processing";
+  updateJobStatus(jobId, "processing");
   console.log(`[Job ${jobId}] Starting transcription for ${job.filename}`);
 
   const args = [TRANSCRIBE_PY, job.filePath, "--title", job.title];
@@ -402,15 +434,18 @@ function processJob(jobId: string): void {
         });
         job.popcastId = popcast.id;
         job.status = "done";
+        updateJobStatus(jobId, "done", popcast.id);
         console.log(`[Job ${jobId}] Done — popcast ${popcast.id}`);
       } catch (err) {
         job.status = "error";
         job.error = "failed to parse transcription output";
+        updateJobStatus(jobId, "error", null, job.error);
         console.error(`[Job ${jobId}] Parse error:`, err);
       }
     } else {
       job.status = "error";
       job.error = stderr || `process exited with code ${code}`;
+      updateJobStatus(jobId, "error", null, job.error);
       console.error(`[Job ${jobId}] Failed:`, job.error);
     }
   });
