@@ -184,6 +184,68 @@ app.get("/api/popcasts/:id/export/audio", (c) => {
   }, 501);
 });
 
+// GET /api/popcasts/:id/audio/slice?start=X&duration=Y
+// Returns a WAV slice of the original audio for the given time range.
+app.get("/api/popcasts/:id/audio/slice", async (c) => {
+  const popcast = getPopcast(c.req.param("id"));
+  if (!popcast) return c.json({ error: "popcast not found" }, 404);
+  if (!popcast.audioUrl) return c.json({ error: "no audio file for this popcast" }, 404);
+
+  const startMs = parseInt(c.req.query("start") ?? "0", 10);
+  const durationMs = parseInt(c.req.query("duration") ?? "0", 10);
+  if (durationMs <= 0) return c.json({ error: "duration must be positive" }, 400);
+
+  const audioPath = path.join(UPLOADS_DIR, popcast.audioUrl);
+  if (!fs.existsSync(audioPath)) {
+    return c.json({ error: "audio file missing from storage" }, 404);
+  }
+
+  const startSec = startMs / 1000;
+  const durationSec = durationMs / 1000;
+
+  // Use ffmpeg to extract the slice as WAV
+  const proc = spawn("ffmpeg", [
+    "-y",
+    "-ss", startSec.toFixed(3),
+    "-i", audioPath,
+    "-t", durationSec.toFixed(3),
+    "-ar", "44100",
+    "-ac", "2",
+    "-f", "wav",
+    "pipe:1",
+    "-loglevel", "error",
+  ]);
+
+  const chunks: Buffer[] = [];
+  let stderr = "";
+
+  proc.stdout.on("data", (chunk: Buffer) => chunks.push(chunk));
+  proc.stderr.on("data", (chunk: Buffer) => { stderr += chunk.toString(); });
+
+  const result = await new Promise<{ ok: boolean; buffer?: Buffer; error?: string }>((resolve) => {
+    proc.on("close", (code) => {
+      if (code !== 0) {
+        resolve({ ok: false, error: stderr || `ffmpeg exited with code ${code}` });
+        return;
+      }
+      resolve({ ok: true, buffer: Buffer.concat(chunks) });
+    });
+  });
+
+  if (!result.ok || !result.buffer) {
+    console.error(`[Audio slice] ffmpeg failed: ${result.error}`);
+    return c.json({ error: "failed to extract audio slice" }, 500);
+  }
+
+  return new Response(new Uint8Array(result.buffer), {
+    headers: {
+      "Content-Type": "audio/wav",
+      "Content-Length": result.buffer.length.toString(),
+      "Cache-Control": "public, max-age=31536000, immutable",
+    },
+  });
+});
+
 // ── Job processing (spawns Python transcribe.py) ───────────
 const TRANSCRIBE_PY = "/Users/swim/AGENTS_ONLY/popcaster/services/transcribe/transcribe.py";
 
@@ -231,7 +293,7 @@ function processJob(jobId: string): void {
           description: payload.description,
           source: "converted" as const,
           schemaVersion: SCHEMA_VERSION,
-          audioUrl: undefined, // TODO: store relative path later
+          audioUrl: path.basename(job.filePath), // store filename for slice endpoint
           speakers: payload.speakers ?? [],
           bubbles: payload.bubbles,
           configs: payload.configs ?? [],

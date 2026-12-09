@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Bubble as BubbleType, Popcast, SortBy } from "@popcaster/shared";
-import { useSpeech } from "../hooks/useSpeech";
+import { usePlayback } from "../hooks/usePlayback";
 import { usePersistentState } from "../hooks/usePersistentState";
 import { BubbleList } from "./BubbleList";
 import { ViewerToolbar } from "./ViewerToolbar";
@@ -108,7 +108,7 @@ export function PopcastViewer({ popcast }: Props) {
   );
 
   // ── Playback ────────────────────────────────────────────
-  const { supported, speakingId, speak, cancel, setOnEnd } = useSpeech();
+  const { supported, playingId, play, cancel, setOnEnd, hasOriginalAudio } = usePlayback(popcast.audioUrl);
   const queueRef = useRef<string[] | null>(null);
   const [isAutoPlaying, setIsAutoPlaying] = useState(false);
   const [progress, setProgress] = useState({ done: 0, total: 0 });
@@ -137,8 +137,8 @@ export function PopcastViewer({ popcast }: Props) {
       advance();
       return;
     }
-    speak(nextId, bubble.text);
-  }, [popcast.bubbles, speak]);
+    play(nextId, bubble.text, { startOffsetMs: bubble.startOffsetMs, durationMs: bubble.durationMs }, popcast.id);
+  }, [popcast.bubbles, popcast.id, play]);
 
   // Each finished utterance pops its bubble, then the queue (if any) advances.
   useEffect(() => {
@@ -164,9 +164,9 @@ export function PopcastViewer({ popcast }: Props) {
       if (!supported) return;
       queueRef.current = null;
       setIsAutoPlaying(false);
-      speak(bubble.id, bubble.text);
+      play(bubble.id, bubble.text, { startOffsetMs: bubble.startOffsetMs, durationMs: bubble.durationMs }, popcast.id);
     },
-    [supported, speak]
+    [supported, play, popcast.id]
   );
 
   const playAll = useCallback(() => {
@@ -223,8 +223,8 @@ export function PopcastViewer({ popcast }: Props) {
     });
   }, [setBubbleStates]);
 
-  const nowPlayingText = speakingId
-    ? (popcast.bubbles.find((b) => b.id === speakingId)?.text ?? null)
+  const nowPlayingText = playingId
+    ? (popcast.bubbles.find((b) => b.id === playingId)?.text ?? null)
     : null;
 
   const handleExportText = useCallback(() => {
@@ -250,7 +250,7 @@ export function PopcastViewer({ popcast }: Props) {
         bubbles={orderedVisible}
         speakers={popcast.speakers}
         states={bubbleStates}
-        playingId={speakingId}
+        playingId={playingId}
         onPlay={playSingle}
         onTogglePin={togglePin}
         emptyMessage={
