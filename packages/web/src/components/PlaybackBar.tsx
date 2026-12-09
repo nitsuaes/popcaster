@@ -4,6 +4,8 @@ interface Props {
   progress: { done: number; total: number };
   nowPlayingText: string | null;
   canPlayAll: boolean;
+  activeSource: "original" | "tts" | null;
+  hasOriginalAudio: boolean;
   onPlayAll: () => void;
   onStop: () => void;
 }
@@ -14,6 +16,8 @@ export function PlaybackBar({
   progress,
   nowPlayingText,
   canPlayAll,
+  activeSource,
+  hasOriginalAudio,
   onPlayAll,
   onStop,
 }: Props) {
@@ -46,11 +50,17 @@ export function PlaybackBar({
 
       <span className="now-playing" aria-live="polite">
         {nowPlayingText
-          ? `Speaking: ${truncate(nowPlayingText, 90)}`
+          ? `${activeSource === "original" ? "🔊" : "🗣️"} ${truncate(nowPlayingText, 90)}`
           : isAutoPlaying
             ? "Starting…"
             : "Tap a bubble to hear it."}
       </span>
+
+      {hasOriginalAudio && !nowPlayingText && (
+        <span className="audio-badge" title="Original audio available">
+          🔊 Original
+        </span>
+      )}
     </footer>
   );
 }

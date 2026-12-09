@@ -26,6 +26,7 @@ export function usePlayback(audioUrl?: string | null) {
   const supported = hasOriginalAudio || ttsSupported;
 
   const [playingId, setPlayingId] = useState<string | null>(null);
+  const [activeSource, setActiveSource] = useState<"original" | "tts" | null>(null);
   const idRef = useRef<string | null>(null);
   const onEndRef = useRef<PlaybackEndHandler | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -38,11 +39,12 @@ export function usePlayback(audioUrl?: string | null) {
     // Stop audio element
     if (audioRef.current) {
       audioRef.current.pause();
-      audioRef.current.src = "";
+      URL.revokeObjectURL(audioRef.current.src);
       audioRef.current = null;
     }
     idRef.current = null;
     setPlayingId(null);
+    setActiveSource(null);
   }, [ttsSupported]);
 
   const playAudioSlice = useCallback(
@@ -70,6 +72,7 @@ export function usePlayback(audioUrl?: string | null) {
         audioRef.current = audio;
         idRef.current = id;
         setPlayingId(id);
+        setActiveSource("original");
 
         audio.onended = () => {
           if (idRef.current !== id) return;
@@ -77,6 +80,7 @@ export function usePlayback(audioUrl?: string | null) {
           audioRef.current = null;
           idRef.current = null;
           setPlayingId(null);
+          setActiveSource(null);
           onEndRef.current?.(id);
         };
 
@@ -86,6 +90,7 @@ export function usePlayback(audioUrl?: string | null) {
           audioRef.current = null;
           idRef.current = null;
           setPlayingId(null);
+          setActiveSource(null);
           onEndRef.current?.(id);
         };
 
@@ -116,11 +121,13 @@ export function usePlayback(audioUrl?: string | null) {
 
       idRef.current = id;
       setPlayingId(id);
+      setActiveSource("tts");
 
       utterance.onend = () => {
         if (idRef.current !== id) return;
         idRef.current = null;
         setPlayingId(null);
+        setActiveSource(null);
         onEndRef.current?.(id);
       };
 
@@ -128,6 +135,7 @@ export function usePlayback(audioUrl?: string | null) {
         if (idRef.current !== id) return;
         idRef.current = null;
         setPlayingId(null);
+        setActiveSource(null);
         if (event.error === "interrupted" || event.error === "canceled") return;
         onEndRef.current?.(id);
       };
@@ -174,5 +182,5 @@ export function usePlayback(audioUrl?: string | null) {
     };
   }, [ttsSupported]);
 
-  return { supported, playingId, play, cancel, setOnEnd, hasOriginalAudio };
+  return { supported, playingId, activeSource, play, cancel, setOnEnd, hasOriginalAudio };
 }

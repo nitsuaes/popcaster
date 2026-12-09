@@ -109,7 +109,7 @@ export function PopcastViewer({ popcast }: Props) {
   );
 
   // ── Playback ────────────────────────────────────────────
-  const { supported, playingId, play, cancel, setOnEnd, hasOriginalAudio } = usePlayback(popcast.audioUrl);
+  const { supported, playingId, activeSource, play, cancel, setOnEnd, hasOriginalAudio } = usePlayback(popcast.audioUrl);
   const queueRef = useRef<string[] | null>(null);
   const [isAutoPlaying, setIsAutoPlaying] = useState(false);
   const [progress, setProgress] = useState({ done: 0, total: 0 });
@@ -343,6 +343,8 @@ export function PopcastViewer({ popcast }: Props) {
         progress={progress}
         nowPlayingText={nowPlayingText}
         canPlayAll={orderedVisible.length > 0}
+        activeSource={activeSource}
+        hasOriginalAudio={hasOriginalAudio}
         onPlayAll={playAll}
         onStop={stop}
       />

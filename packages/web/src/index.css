@@ -374,6 +374,15 @@ body {
 
 .play-all-btn { min-width: 104px; justify-content: center; }
 
+.audio-badge {
+  font-size: 0.7rem;
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.15);
+  color: var(--success);
+  font-weight: 500;
+}
+
 .progress-info {
   font-size: 0.75rem;
   color: var(--muted);
