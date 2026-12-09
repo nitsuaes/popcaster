@@ -1,0 +1,30 @@
+{
+  "name": "popcaster",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "services/*"
+  ],
+  "scripts": {
+    "dev": "bun run --filter '*' dev",
+    "dev:api": "bun run --filter @popcaster/api dev",
+    "dev:web": "bun run --filter @popcaster/web dev",
+    "build": "bun run --filter @popcaster/shared build && bun run --filter @popcaster/api build && bun run --filter @popcaster/web build",
+    "typecheck": "bun run --filter @popcaster/shared typecheck && bun run --filter @popcaster/api typecheck && bun run --filter @popcaster/web typecheck",
+    "lint": "biome check .",
+    "test": "bun test",
+    "db:migrate": "bun run --filter @popcaster/api db:migrate",
+    "prepare": "husky"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^1.9.4",
+    "@types/bun": "^1.2.0",
+    "husky": "^9.1.7",
+    "lint-staged": "^16.0.0",
+    "typescript": "^5.7.0"
+  },
+  "lint-staged": {
+    "*.{ts,tsx,js,json,css,md}": "biome check --write"
+  }
+}

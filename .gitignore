@@ -1,0 +1,56 @@
+# Dependencies
+node_modules/
+.pnp.*
+*.local
+
+# Build output
+dist/
+.next/
+out/
+
+# Environment
+.env
+.env.local
+.env.*.local
+
+# Editor
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Bun
+bun.lock
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Transcription pipeline artifacts
+services/transcribe/out/
+services/transcribe/samples/
+
+# SQLite
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+# Audio artifacts (keep raw uploads dir)
+uploads/*.mp3
+uploads/*.wav
+uploads/*.ogg
+!uploads/.gitkeep
+
+# Logs
+*.log
+logs/
+
+# Coverage
+coverage/

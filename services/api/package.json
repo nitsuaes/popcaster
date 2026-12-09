@@ -1,0 +1,20 @@
+{
+  "name": "@popcaster/api",
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "bun run --watch src/index.ts",
+    "build": "bun build src/index.ts --outdir dist/ --target bun",
+    "typecheck": "tsc --noEmit",
+    "db:migrate": "bun src/db/migrate.ts"
+  },
+  "dependencies": {
+    "@popcaster/shared": "workspace:*",
+    "@hono/node-server": "^1.12.0",
+    "hono": "^4.6.0",
+    "nanoid": "^5.0.8"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.0"
+  }
+}

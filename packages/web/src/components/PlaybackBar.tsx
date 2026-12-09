@@ -1,0 +1,60 @@
+interface Props {
+  supported: boolean;
+  isAutoPlaying: boolean;
+  progress: { done: number; total: number };
+  nowPlayingText: string | null;
+  canPlayAll: boolean;
+  onPlayAll: () => void;
+  onStop: () => void;
+}
+
+export function PlaybackBar({
+  supported,
+  isAutoPlaying,
+  progress,
+  nowPlayingText,
+  canPlayAll,
+  onPlayAll,
+  onStop,
+}: Props) {
+  if (!supported) {
+    return (
+      <footer className="playback-bar" role="region" aria-label="Playback">
+        <p className="playback-note">
+          Speech playback isn’t available in this browser. Chrome, Edge, and Safari support it.
+        </p>
+      </footer>
+    );
+  }
+
+  return (
+    <footer className="playback-bar" role="region" aria-label="Playback">
+      <button
+        type="button"
+        className="btn btn-primary play-all-btn"
+        onClick={isAutoPlaying ? onStop : onPlayAll}
+        disabled={!isAutoPlaying && !canPlayAll}
+      >
+        {isAutoPlaying ? "⏹ Stop" : "▶ Play all"}
+      </button>
+
+      {isAutoPlaying && (
+        <span className="progress-info">
+          {progress.done} / {progress.total}
+        </span>
+      )}
+
+      <span className="now-playing" aria-live="polite">
+        {nowPlayingText
+          ? `Speaking: ${truncate(nowPlayingText, 90)}`
+          : isAutoPlaying
+            ? "Starting…"
+            : "Tap a bubble to hear it."}
+      </span>
+    </footer>
+  );
+}
+
+function truncate(text: string, max: number): string {
+  return text.length > max ? `${text.slice(0, max - 1)}…` : text;
+}

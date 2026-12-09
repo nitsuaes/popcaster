@@ -1,0 +1,17 @@
+[project]
+name = "popcaster-transcribe"
+version = "0.1.0"
+description = "Audio-to-popcast pipeline: any audio format in, timestamped bubbles out"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "faster-whisper>=1.1.0",
+    # PyAV >= 17 removed the metadata_errors kwarg that faster-whisper passes.
+    "av>=16.1,<17",
+    "pyannote-audio>=3.3",
+    "scikit-learn>=1.5",
+]
+
+[tool.uv]
+# CTranslate2 (faster-whisper's backend) wheels lag for brand-new Python releases.
+package = false

@@ -1,0 +1,274 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { Bubble as BubbleType, Popcast, SortBy } from "@popcaster/shared";
+import { useSpeech } from "../hooks/useSpeech";
+import { usePersistentState } from "../hooks/usePersistentState";
+import { BubbleList } from "./BubbleList";
+import { ViewerToolbar } from "./ViewerToolbar";
+import { PlaybackBar } from "./PlaybackBar";
+import type { BubbleState, BubbleStates } from "../state/viewer";
+import { DEFAULT_BUBBLE_STATE } from "../state/viewer";
+
+// ── Export helpers ────────────────────────────────────────
+function formatTimestamp(ms: number): string {
+  const mins = Math.floor(ms / 60000);
+  const secs = Math.floor((ms % 60000) / 1000);
+  const milli = ms % 1000;
+  return `${mins.toString().padStart(2, "0")}:${secs.toString().padStart(2, "0")}.${milli.toString().padStart(3, "0")}`;
+}
+
+// Exports exactly what the viewer shows: filters, popped bubbles, and the
+// current sort order are all reflected (the server holds only the original).
+function downloadTranscript(title: string, bubbles: BubbleType[]): void {
+  const lines = [
+    `# ${title}`,
+    ``,
+    ...bubbles.map((b) => `[${formatTimestamp(b.startOffsetMs)}] ${b.text}`),
+  ];
+  const blob = new Blob([lines.join("\n")], { type: "text/plain;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `${title.replace(/[^a-z0-9]/gi, "_")}.txt`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+interface Props {
+  popcast: Popcast;
+}
+
+export function PopcastViewer({ popcast }: Props) {
+  const storageKey = (suffix: string) => `popcaster:${suffix}:${popcast.id}`;
+
+  const [sortBy, setSortBy] = usePersistentState<SortBy>(storageKey("sort"), "timestamp");
+  const [blocklist, setBlocklist] = usePersistentState<string[]>(storageKey("blocklist"), []);
+  const [bubbleStates, setBubbleStates] = usePersistentState<BubbleStates>(storageKey("bubbles"), {});
+  const [activeSpeakerIds, setActiveSpeakerIds] = usePersistentState<string[]>(
+    storageKey("speakers"),
+    popcast.speakers.map((s) => s.id)
+  );
+
+  const speakerNameMap = useMemo(
+    () => new Map(popcast.speakers.map((s) => [s.id, s.name])),
+    [popcast.speakers]
+  );
+
+  const activeSpeakerSet = useMemo(() => {
+    const valid = new Set(popcast.speakers.map((s) => s.id));
+    return new Set(activeSpeakerIds.filter((id) => valid.has(id)));
+  }, [activeSpeakerIds, popcast.speakers]);
+
+  // ── Derive the visible, ordered stream ──────────────────
+  const orderedVisible = useMemo(() => {
+    const lowerBlocked = blocklist.map((kw) => kw.toLowerCase());
+
+    let list = popcast.bubbles.filter((b) => {
+      if (!activeSpeakerSet.has(b.speakerId)) return false;
+      const text = b.text.toLowerCase();
+      if (lowerBlocked.some((kw) => text.includes(kw))) return false;
+      const state = bubbleStates[b.id];
+      if (state?.played && !state.pinned) return false; // popped
+      return true;
+    });
+
+    const byTime = (a: BubbleType, b: BubbleType) => a.startOffsetMs - b.startOffsetMs;
+    const nameOf = (b: BubbleType) => speakerNameMap.get(b.speakerId) ?? b.speakerId;
+
+    switch (sortBy) {
+      case "speaker":
+        list = [...list].sort((a, b) => nameOf(a).localeCompare(nameOf(b)) || byTime(a, b));
+        break;
+      case "topic":
+        list = [...list].sort(
+          (a, b) => (a.topics[0] ?? "").localeCompare(b.topics[0] ?? "") || byTime(a, b)
+        );
+        break;
+      case "keyword":
+        list = [...list].sort(
+          (a, b) => (a.keywords[0]?.value ?? "").localeCompare(b.keywords[0]?.value ?? "") || byTime(a, b)
+        );
+        break;
+      case "custom":
+        break; // keep source order
+      case "timestamp":
+      default:
+        list = [...list].sort(byTime);
+    }
+
+    return list;
+  }, [popcast.bubbles, activeSpeakerSet, blocklist, bubbleStates, sortBy, speakerNameMap]);
+
+  const poppedCount = useMemo(
+    () =>
+      popcast.bubbles.filter((b) => {
+        const state = bubbleStates[b.id];
+        return state?.played && !state.pinned;
+      }).length,
+    [popcast.bubbles, bubbleStates]
+  );
+
+  // ── Playback ────────────────────────────────────────────
+  const { supported, speakingId, speak, cancel, setOnEnd } = useSpeech();
+  const queueRef = useRef<string[] | null>(null);
+  const [isAutoPlaying, setIsAutoPlaying] = useState(false);
+  const [progress, setProgress] = useState({ done: 0, total: 0 });
+
+  const markPlayed = useCallback(
+    (id: string) => {
+      setBubbleStates((prev) => {
+        const current = prev[id] ?? DEFAULT_BUBBLE_STATE;
+        if (current.played) return prev;
+        return { ...prev, [id]: { ...current, played: true } };
+      });
+    },
+    [setBubbleStates]
+  );
+
+  const advance = useCallback(() => {
+    const queue = queueRef.current;
+    if (!queue || queue.length === 0) {
+      queueRef.current = null;
+      setIsAutoPlaying(false);
+      return;
+    }
+    const nextId = queue.shift()!;
+    const bubble = popcast.bubbles.find((b) => b.id === nextId);
+    if (!bubble) {
+      advance();
+      return;
+    }
+    speak(nextId, bubble.text);
+  }, [popcast.bubbles, speak]);
+
+  // Each finished utterance pops its bubble, then the queue (if any) advances.
+  useEffect(() => {
+    setOnEnd((id) => {
+      markPlayed(id);
+      if (queueRef.current) {
+        setProgress((p) => ({ ...p, done: Math.min(p.done + 1, p.total) }));
+        advance();
+      }
+    });
+    return () => setOnEnd(null);
+  }, [setOnEnd, markPlayed, advance]);
+
+  // Switching popcasts stops any in-flight speech.
+  useEffect(() => {
+    return () => {
+      queueRef.current = null;
+    };
+  }, [popcast.id]);
+
+  const playSingle = useCallback(
+    (bubble: BubbleType) => {
+      if (!supported) return;
+      queueRef.current = null;
+      setIsAutoPlaying(false);
+      speak(bubble.id, bubble.text);
+    },
+    [supported, speak]
+  );
+
+  const playAll = useCallback(() => {
+    if (!supported) return;
+    const ids = orderedVisible.map((b) => b.id);
+    if (ids.length === 0) return;
+    queueRef.current = ids;
+    setIsAutoPlaying(true);
+    setProgress({ done: 0, total: ids.length });
+    advance();
+  }, [supported, orderedVisible, advance]);
+
+  const stop = useCallback(() => {
+    queueRef.current = null;
+    setIsAutoPlaying(false);
+    cancel();
+  }, [cancel]);
+
+  const togglePin = useCallback(
+    (bubble: BubbleType) => {
+      setBubbleStates((prev) => {
+        const current: BubbleState = prev[bubble.id] ?? DEFAULT_BUBBLE_STATE;
+        return { ...prev, [bubble.id]: { ...current, pinned: !current.pinned } };
+      });
+    },
+    [setBubbleStates]
+  );
+
+  const toggleSpeaker = useCallback(
+    (id: string) => {
+      setActiveSpeakerIds((prev) => {
+        const next = new Set(prev);
+        if (next.has(id)) next.delete(id);
+        else next.add(id);
+        return [...next];
+      });
+    },
+    [setActiveSpeakerIds]
+  );
+
+  const restorePopped = useCallback(() => {
+    setBubbleStates((prev) => {
+      let changed = false;
+      const next: BubbleStates = {};
+      for (const [id, state] of Object.entries(prev)) {
+        if (state.played && !state.pinned) {
+          next[id] = { ...state, played: false };
+          changed = true;
+        } else {
+          next[id] = state;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [setBubbleStates]);
+
+  const nowPlayingText = speakingId
+    ? (popcast.bubbles.find((b) => b.id === speakingId)?.text ?? null)
+    : null;
+
+  const handleExportText = useCallback(() => {
+    downloadTranscript(popcast.title, orderedVisible);
+  }, [popcast.title, orderedVisible]);
+
+  return (
+    <div className="popcast-viewer">
+      <ViewerToolbar
+        sortBy={sortBy}
+        onSortChange={setSortBy}
+        speakers={popcast.speakers}
+        activeSpeakerIds={activeSpeakerSet}
+        onToggleSpeaker={toggleSpeaker}
+        blocklist={blocklist}
+        onBlocklistChange={setBlocklist}
+        poppedCount={poppedCount}
+        onRestorePopped={restorePopped}
+        onExportText={handleExportText}
+      />
+
+      <BubbleList
+        bubbles={orderedVisible}
+        speakers={popcast.speakers}
+        states={bubbleStates}
+        playingId={speakingId}
+        onPlay={playSingle}
+        onTogglePin={togglePin}
+        emptyMessage={
+          poppedCount > 0
+            ? "All matching bubbles have popped. Use “Restore popped” to bring them back."
+            : "No bubbles match the current filters."
+        }
+      />
+
+      <PlaybackBar
+        supported={supported}
+        isAutoPlaying={isAutoPlaying}
+        progress={progress}
+        nowPlayingText={nowPlayingText}
+        canPlayAll={orderedVisible.length > 0}
+        onPlayAll={playAll}
+        onStop={stop}
+      />
+    </div>
+  );
+}

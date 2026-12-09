@@ -1,0 +1,272 @@
+import { Hono } from "hono";
+import { serve } from "@hono/node-server";
+import { logger } from "hono/logger";
+import { cors } from "hono/cors";
+import { prettyJSON } from "hono/pretty-json";
+import { insertPopcast, getPopcast, listPopcasts, deletePopcast, closeDb } from "./db/index.js";
+import type { CreatePopcastRequest } from "@popcaster/shared";
+import { SCHEMA_VERSION } from "@popcaster/shared";
+import path from "node:path";
+import fs from "node:fs";
+import { spawn } from "node:child_process";
+import { nanoid } from "nanoid";
+
+// ── Job store (in-memory; swap to DB later) ───────────────
+interface Job {
+  id: string;
+  filename: string;
+  filePath: string;
+  title: string;
+  status: "pending" | "processing" | "done" | "error";
+  popcastId?: string;
+  error?: string;
+  createdAt: string;
+}
+const jobs = new Map<string, Job>();
+const UPLOADS_DIR = process.env.POPCASTER_UPLOADS ?? "/Users/swim/AGENTS_ONLY/popcaster/services/api/uploads";
+
+const app = new Hono();
+
+// Middleware
+app.use("*", logger());
+app.use("*", cors());
+app.use("*", prettyJSON());
+
+// Health check
+app.get("/health", (c) => c.json({ status: "ok", timestamp: new Date().toISOString() }));
+
+// ── Popcast CRUD (mounted at /api/popcasts) ──────────────
+
+// GET /api/popcasts
+app.get("/api/popcasts", (c) => {
+  const source = c.req.query("source");
+  const limit = c.req.query("limit") ? parseInt(c.req.query("limit")!, 10) : undefined;
+  const offset = c.req.query("offset") ? parseInt(c.req.query("offset")!, 10) : undefined;
+  const popcasts = listPopcasts({ source, limit, offset });
+  return c.json(popcasts);
+});
+
+// POST /api/popcasts
+app.post("/api/popcasts", async (c) => {
+  const body = (await c.req.json()) as CreatePopcastRequest;
+  if (!body.title || !body.bubbles?.length) {
+    return c.json({ error: "title and bubbles are required" }, 400);
+  }
+  const popcast = insertPopcast({
+    title: body.title,
+    description: body.description,
+    source: body.source,
+    schemaVersion: SCHEMA_VERSION,
+    audioUrl: body.audioUrl,
+    speakers: body.speakers ?? [],
+    bubbles: body.bubbles,
+    configs: body.configs ?? [],
+    defaultConfigId: body.defaultConfigId,
+  });
+  return c.json({
+    id: popcast.id,
+    title: popcast.title,
+    bubbleCount: popcast.bubbles.length,
+    speakerCount: popcast.speakers.length,
+    createdAt: popcast.createdAt,
+  }, 201);
+});
+
+// GET /api/popcasts/:id
+app.get("/api/popcasts/:id", (c) => {
+  const popcast = getPopcast(c.req.param("id"));
+  if (!popcast) return c.json({ error: "not found" }, 404);
+  return c.json(popcast);
+});
+
+// DELETE /api/popcasts/:id
+app.delete("/api/popcasts/:id", (c) => {
+  const deleted = deletePopcast(c.req.param("id"));
+  if (!deleted) return c.json({ error: "not found" }, 404);
+  return c.json({ success: true });
+});
+
+// ── Audio Upload & Transcription Jobs ─────────────────────
+
+// POST /api/upload (multipart form)
+app.post("/api/upload", async (c) => {
+  const formData = await c.req.formData();
+  const file = formData.get("file");
+  const title = formData.get("title")?.toString() ?? "Untitled";
+
+  if (!file || !(file instanceof File)) {
+    return c.json({ error: "no audio file provided" }, 400);
+  }
+
+  // Validate basic format
+  const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
+  const allowed = ["mp3", "wav", "m4a", "flac", "ogg", "aac", "aiff", "wma"];
+  if (!allowed.includes(ext)) {
+    return c.json({ error: `unsupported format .${ext}` }, 400);
+  }
+
+  const jobId = nanoid();
+  const filePath = path.join(UPLOADS_DIR, `${jobId}.${ext}`);
+
+  const bytes = await file.arrayBuffer();
+  fs.writeFileSync(filePath, Buffer.from(bytes));
+
+  const job: Job = {
+    id: jobId,
+    filename: file.name,
+    filePath,
+    title,
+    status: "pending",
+    createdAt: new Date().toISOString(),
+  };
+  jobs.set(jobId, job);
+
+  // Queue for processing
+  processJob(jobId);
+
+  return c.json({ jobId, title: job.title, filename: file.name }, 201);
+});
+
+// GET /api/jobs/:id
+app.get("/api/jobs/:id", (c) => {
+  const job = jobs.get(c.req.param("id"));
+  if (!job) return c.json({ error: "not found" }, 404);
+  return c.json({
+    id: job.id,
+    status: job.status,
+    title: job.title,
+    filename: job.filename,
+    popcastId: job.popcastId,
+    error: job.error,
+  });
+});
+
+// POST /api/jobs/:id/process (manual trigger; auto-called on upload)
+app.post("/api/jobs/:id/process", (c, next) => {
+  const jobId = c.req.param("id");
+  const job = jobs.get(jobId);
+  if (!job) return c.json({ error: "not found" }, 404);
+  if (job.status !== "pending") {
+    return c.json({ error: "already processing or done" }, 400);
+  }
+  processJob(jobId);
+  return c.json({ message: "processing started" });
+});
+
+// ── Export endpoints ───────────────────────────────────────
+
+// GET /api/popcasts/:id/export/text
+app.get("/api/popcasts/:id/export/text", (c) => {
+  const popcast = getPopcast(c.req.param("id"));
+  if (!popcast) return c.json({ error: "not found" }, 404);
+
+  const lines = [
+    `# ${popcast.title}`,
+    ``,
+    ...popcast.bubbles.map((b) => {
+      const mins = Math.floor(b.startOffsetMs / 60000);
+      const secs = Math.floor((b.startOffsetMs % 60000) / 1000);
+      const ms = b.startOffsetMs % 1000;
+      return `[${mins.toString().padStart(2, "0")}:${secs.toString().padStart(2, "0")}.${ms.toString().padStart(3, "0")}] ${b.text}`;
+    }),
+  ];
+
+  return c.text(lines.join("\n"), { headers: { "Content-Type": "text/plain; charset=utf-8" } });
+});
+
+// GET /api/popcasts/:id/export/audio (stub — future TTS aggregation)
+app.get("/api/popcasts/:id/export/audio", (c) => {
+  const popcast = getPopcast(c.req.param("id"));
+  if (!popcast) return c.json({ error: "not found" }, 404);
+  return c.json({
+    error: "audio export not yet implemented",
+    note: "This will aggregate bubbles via TTS into a single audio file.",
+  }, 501);
+});
+
+// ── Job processing (spawns Python transcribe.py) ───────────
+const TRANSCRIBE_PY = "/Users/swim/AGENTS_ONLY/popcaster/services/transcribe/transcribe.py";
+
+function processJob(jobId: string): void {
+  const job = jobs.get(jobId);
+  if (!job) return;
+
+  job.status = "processing";
+  console.log(`[Job ${jobId}] Starting transcription for ${job.filename}`);
+
+  const args = [TRANSCRIBE_PY, job.filePath, "--title", job.title];
+
+  const proc = spawn("uv", ["run", ...args], {
+    cwd: "/Users/swim/AGENTS_ONLY/popcaster",
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+
+  let stdout = "";
+  let stderr = "";
+
+  proc.stdout.on("data", (chunk: Buffer) => {
+    stdout += chunk.toString();
+    console.log(`[Job ${jobId}]`, chunk.toString().trim());
+  });
+
+  proc.stderr.on("data", (chunk: Buffer) => {
+    stderr += chunk.toString();
+    console.error(`[Job ${jobId} error]`, chunk.toString().trim());
+  });
+
+  proc.on("close", (code) => {
+    console.log(`[Job ${jobId}] code: ${code}`);
+    if (code === 0 && stdout) {
+      try {
+        // Extract JSON from mixed stdout (progress messages + JSON)
+        const jsonStart = stdout.indexOf("{");
+        const jsonEnd = stdout.lastIndexOf("}");
+        if (jsonStart === -1 || jsonEnd === -1) {
+          throw new Error("no JSON object found in stdout");
+        }
+        const jsonStr = stdout.slice(jsonStart, jsonEnd + 1);
+        const payload = JSON.parse(jsonStr) as CreatePopcastRequest;
+        const popcast = insertPopcast({
+          title: payload.title,
+          description: payload.description,
+          source: "converted" as const,
+          schemaVersion: SCHEMA_VERSION,
+          audioUrl: undefined, // TODO: store relative path later
+          speakers: payload.speakers ?? [],
+          bubbles: payload.bubbles,
+          configs: payload.configs ?? [],
+          defaultConfigId: payload.defaultConfigId,
+        });
+        job.popcastId = popcast.id;
+        job.status = "done";
+        console.log(`[Job ${jobId}] Done — popcast ${popcast.id}`);
+      } catch (err) {
+        job.status = "error";
+        job.error = "failed to parse transcription output";
+        console.error(`[Job ${jobId}] Parse error:`, err);
+      }
+    } else {
+      job.status = "error";
+      job.error = stderr || `process exited with code ${code}`;
+      console.error(`[Job ${jobId}] Failed:`, job.error);
+    }
+  });
+}
+
+const PORT = parseInt(process.env.PORT || "3000", 10);
+
+const server = serve({ fetch: app.fetch, port: PORT });
+
+console.log(`Popcaster API running on http://localhost:${PORT}`);
+
+// Graceful shutdown — flush WAL checkpoint
+function shutdown() {
+  console.log("Shutting down API server...");
+  server.close(() => {
+    closeDb();
+    process.exit(0);
+  });
+}
+
+process.on("SIGTERM", shutdown);
+process.on("SIGINT", shutdown);
