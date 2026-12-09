@@ -20,6 +20,9 @@ interface Props {
   configs: Config[];
   onLoadConfig: (config: Config) => void;
   onSaveConfig: (name: string) => void;
+  savedPosition?: { bubbleId: string; timeMs: number } | null;
+  onResume?: () => void;
+  onDismissSavedPosition?: () => void;
 }
 
 export function ViewerToolbar({
@@ -41,9 +44,28 @@ export function ViewerToolbar({
   configs,
   onLoadConfig,
   onSaveConfig,
+  savedPosition,
+  onResume,
+  onDismissSavedPosition,
 }: Props) {
   return (
     <div className="bubble-toolbar">
+      {savedPosition && onResume && (
+        <div className="resume-banner">
+          <span>Resume from last position?</span>
+          <button type="button" className="btn btn-small" onClick={onResume}>
+            ▶ Resume
+          </button>
+          <button
+            type="button"
+            className="btn btn-small"
+            onClick={onDismissSavedPosition}
+            aria-label="Dismiss resume"
+          >
+            ✗
+          </button>
+        </div>
+      )}
       <label className="sort-select">
         Sort:
         <select

@@ -129,6 +129,21 @@ export function PopcastViewer({ popcast }: Props) {
   const queueRef = useRef<string[] | null>(null);
   const [isAutoPlaying, setIsAutoPlaying] = useState(false);
   const [progress, setProgress] = useState({ done: 0, total: 0 });
+  const [savedPosition, setSavedPosition] = useState<{ bubbleId: string; timeMs: number } | null>(() => {
+    const key = storageKey("playback");
+    const saved = localStorage.getItem(key);
+    return saved ? JSON.parse(saved) : null;
+  });
+
+  // Update playback position on every play/pause event
+  useEffect(() => {
+    if (!playingId) {
+      setSavedPosition(null);
+      return;
+    }
+    const key = storageKey("playback");
+    localStorage.setItem(key, JSON.stringify({ bubbleId: playingId, timeMs: 0 }));
+  }, [playingId, storageKey]);
 
   const markPlayed = useCallback(
     (id: string) => {
@@ -181,10 +196,23 @@ export function PopcastViewer({ popcast }: Props) {
       if (!supported) return;
       queueRef.current = null;
       setIsAutoPlaying(false);
+      setSavedPosition(null);
       play(bubble.id, bubble.text, { startOffsetMs: bubble.startOffsetMs, durationMs: bubble.durationMs }, popcast.id);
     },
     [supported, play, popcast.id]
   );
+
+  const resumePlayback = useCallback(() => {
+    if (!supported || !savedPosition) return;
+    const bubble = popcast.bubbles.find((b) => b.id === savedPosition.bubbleId);
+    if (!bubble) {
+      setSavedPosition(null);
+      return;
+    }
+    queueRef.current = null;
+    setIsAutoPlaying(false);
+    play(bubble.id, bubble.text, { startOffsetMs: bubble.startOffsetMs, durationMs: bubble.durationMs }, popcast.id);
+  }, [supported, savedPosition, popcast.bubbles, popcast.id, play]);
 
   const playAll = useCallback(() => {
     if (!supported) return;
@@ -369,6 +397,9 @@ export function PopcastViewer({ popcast }: Props) {
         configs={configs}
         onLoadConfig={handleLoadConfig}
         onSaveConfig={handleSaveConfig}
+        savedPosition={savedPosition}
+        onResume={resumePlayback}
+        onDismissSavedPosition={() => setSavedPosition(null)}
       />
 
       <BubbleList
