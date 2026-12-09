@@ -8,6 +8,7 @@ export function HomePage() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [sidebarMsg, setSidebarMsg] = useState("");
+  const [searchQuery, setSearchQuery] = useState("");
 
   useEffect(() => {
     fetch("/api/popcasts")
@@ -50,6 +51,11 @@ export function HomePage() {
 
   const selected = popcasts.find((p) => p.id === selectedId) ?? popcasts[0] ?? null;
 
+  // Filter popcasts by search query (case-insensitive title match)
+  const filteredPopcasts = popcasts.filter((p) =>
+    p.title.toLowerCase().includes(searchQuery.toLowerCase())
+  );
+
   return (
     <div className="app">
       <header className="app-header">
@@ -61,13 +67,24 @@ export function HomePage() {
         {/* Sidebar: popcast list */}
         <aside className="sidebar">
           <h2>Library</h2>
+          <div className="sidebar-search">
+            <input
+              type="text"
+              placeholder="Search popcasts…"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              aria-label="Search library"
+            />
+          </div>
           {loading ? (
             <p>Loading...</p>
           ) : popcasts.length === 0 ? (
             <p>No popcasts yet. Create one!</p>
+          ) : filteredPopcasts.length === 0 ? (
+            <p>No popcasts match "{searchQuery}".</p>
           ) : (
             <ul className="popcast-list">
-              {popcasts.map((p) => (
+              {filteredPopcasts.map((p) => (
                 <li key={p.id} className="popcast-row">
                   <button
                     type="button"
@@ -82,7 +99,7 @@ export function HomePage() {
                   <DeleteButton
                     label={`Delete ${p.title}`}
                     onDelete={() => handleDelete(p.id)}
-                    onError={(msg) => setSidebarMsg(`Couldn't delete “${p.title}”: ${msg}`)}
+                    onError={(msg) => setSidebarMsg(`Couldn't delete "${p.title}": ${msg}`)}
                   />
                 </li>
               ))}
