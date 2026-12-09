@@ -542,6 +542,73 @@ body {
   background: rgba(99, 102, 241, 0.05);
 }
 
+/* ── Mode toggle (upload vs record) ───────────────── */
+.mode-toggle {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.mode-toggle .btn {
+  flex: 1;
+  justify-content: center;
+}
+
+/* ── Record zone ──────────────────────────────────── */
+.record-zone {
+  border: 2px dashed var(--border);
+  border-radius: var(--radius);
+  padding: 2rem;
+  text-align: center;
+  color: var(--muted);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+}
+
+.recording-indicator {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.recording-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--danger);
+  animation: recording-pulse 1s ease-in-out infinite;
+}
+
+@keyframes recording-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.5; transform: scale(1.2); }
+}
+
+.recording-time {
+  font-size: 1.5rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.recording-preview {
+  width: 100%;
+  max-width: 400px;
+  margin: 0.5rem 0;
+}
+
+.record-actions {
+  display: flex;
+  gap: 0.75rem;
+}
+
+/* ── Small button variant ─────────────────────────── */
+.btn-small {
+  padding: 0.25rem 0.6rem;
+  font-size: 0.75rem;
+}
+
 .bubbles-preview {
   border-top: 1px solid var(--border);
   padding-top: 1rem;

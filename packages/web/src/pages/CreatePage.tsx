@@ -1,5 +1,7 @@
-import { useState } from "react";
+import { useState, useRef, useCallback, useEffect } from "react";
 import type { Bubble, Speaker } from "@popcaster/shared";
+
+type Mode = "upload" | "record";
 
 export function CreatePage() {
   const [title, setTitle] = useState("");
@@ -10,6 +12,78 @@ export function CreatePage() {
   const [uploading, setUploading] = useState(false);
   const [jobId, setJobId] = useState<string | null>(null);
   const [jobStatus, setJobStatus] = useState<string>("");
+
+  // Recording state
+  const [mode, setMode] = useState<Mode>("upload");
+  const [isRecording, setIsRecording] = useState(false);
+  const [recordingTime, setRecordingTime] = useState(0);
+  const [recordedBlob, setRecordedBlob] = useState<Blob | null>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
+  const timerRef = useRef<number | null>(null);
+
+  // Cleanup timer on unmount
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) clearInterval(timerRef.current);
+    };
+  }, []);
+
+  const startRecording = useCallback(async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mediaRecorder = new MediaRecorder(stream, { mimeType: "audio/webm" });
+      mediaRecorderRef.current = mediaRecorder;
+      chunksRef.current = [];
+
+      mediaRecorder.ondataavailable = (e) => {
+        if (e.data.size > 0) chunksRef.current.push(e.data);
+      };
+
+      mediaRecorder.onstop = () => {
+        const blob = new Blob(chunksRef.current, { type: "audio/webm" });
+        setRecordedBlob(blob);
+        stream.getTracks().forEach((track) => track.stop());
+      };
+
+      mediaRecorder.start(100); // collect data every 100ms
+      setIsRecording(true);
+      setRecordingTime(0);
+      setRecordedBlob(null);
+
+      timerRef.current = window.setInterval(() => {
+        setRecordingTime((t) => t + 1);
+      }, 1000);
+    } catch (err) {
+      console.error("Failed to start recording:", err);
+      setJobStatus("Error: Could not access microphone");
+    }
+  }, []);
+
+  const stopRecording = useCallback(() => {
+    if (mediaRecorderRef.current && isRecording) {
+      mediaRecorderRef.current.stop();
+      setIsRecording(false);
+      if (timerRef.current) {
+        clearInterval(timerRef.current);
+        timerRef.current = null;
+      }
+    }
+  }, [isRecording]);
+
+  const cancelRecording = useCallback(() => {
+    stopRecording();
+    setRecordedBlob(null);
+    setRecordingTime(0);
+  }, [stopRecording]);
+
+  const uploadRecording = useCallback(async () => {
+    if (!recordedBlob) return;
+
+    const file = new File([recordedBlob], `recording-${Date.now()}.webm`, { type: "audio/webm" });
+    setSource("recorded");
+    await uploadAndProcess(file);
+  }, [recordedBlob]);
 
   async function handleDrop(e: React.DragEvent) {
     e.preventDefault();
@@ -91,6 +165,12 @@ export function CreatePage() {
     }
   }
 
+  function formatTime(seconds: number): string {
+    const mins = Math.floor(seconds / 60);
+    const secs = seconds % 60;
+    return `${mins.toString().padStart(2, "0")}:${secs.toString().padStart(2, "0")}`;
+  }
+
   return (
     <div className="app">
       <header className="app-header">
@@ -109,37 +189,104 @@ export function CreatePage() {
               onChange={(e) => setTitle(e.target.value)}
               placeholder="My awesome popcast"
               required
-              disabled={uploading}
+              disabled={uploading || isRecording}
             />
           </div>
 
           <div className="form-group">
             <label>Source</label>
-            <select value={source} onChange={(e) => setSource(e.target.value as typeof source)}>
+            <select value={source} onChange={(e) => setSource(e.target.value as typeof source)} disabled={uploading || isRecording}>
               <option value="recorded">Recorded in browser</option>
               <option value="converted">Converted from audio</option>
               <option value="imported">Imported from podcast</option>
             </select>
           </div>
 
-          {/* Drop zone for audio files */}
-          <div
-            className={`drop-zone ${dragOver ? "drag-over" : ""}`}
-            onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
-            onDragLeave={() => setDragOver(false)}
-            onDrop={handleDrop}
-          >
-            <p>{uploading ? "Uploading..." : "Drop an audio file here, or click to upload"}</p>
-            <input
-              type="file"
-              accept="audio/*"
-              style={{ display: "none" }}
-              id="audio-upload"
-              disabled={uploading}
-              onChange={handleFileSelect}
-            />
-            {!uploading && <label htmlFor="audio-upload" className="btn btn-secondary">Choose File</label>}
+          {/* Mode toggle */}
+          <div className="form-group">
+            <label>Input method</label>
+            <div className="mode-toggle">
+              <button
+                type="button"
+                className={`btn ${mode === "upload" ? "btn-primary" : "btn-secondary"}`}
+                onClick={() => setMode("upload")}
+                disabled={isRecording || uploading}
+              >
+                📁 Upload file
+              </button>
+              <button
+                type="button"
+                className={`btn ${mode === "record" ? "btn-primary" : "btn-secondary"}`}
+                onClick={() => setMode("record")}
+                disabled={isRecording || uploading}
+              >
+                🎙️ Record
+              </button>
+            </div>
           </div>
+
+          {/* Upload mode */}
+          {mode === "upload" && (
+            <div
+              className={`drop-zone ${dragOver ? "drag-over" : ""}`}
+              onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
+              onDragLeave={() => setDragOver(false)}
+              onDrop={handleDrop}
+            >
+              <p>{uploading ? "Uploading..." : "Drop an audio file here, or click to upload"}</p>
+              <input
+                type="file"
+                accept="audio/*"
+                style={{ display: "none" }}
+                id="audio-upload"
+                disabled={uploading}
+                onChange={handleFileSelect}
+              />
+              {!uploading && <label htmlFor="audio-upload" className="btn btn-secondary">Choose File</label>}
+            </div>
+          )}
+
+          {/* Record mode */}
+          {mode === "record" && (
+            <div className="record-zone">
+              {!isRecording && !recordedBlob && (
+                <>
+                  <p>Click to start recording</p>
+                  <button type="button" className="btn btn-primary record-btn" onClick={startRecording}>
+                    🔴 Start Recording
+                  </button>
+                </>
+              )}
+
+              {isRecording && (
+                <>
+                  <div className="recording-indicator">
+                    <span className="recording-dot" />
+                    <span className="recording-time">{formatTime(recordingTime)}</span>
+                  </div>
+                  <p>Recording... click stop when done</p>
+                  <button type="button" className="btn btn-secondary" onClick={stopRecording}>
+                    ⏹️ Stop Recording
+                  </button>
+                </>
+              )}
+
+              {recordedBlob && !isRecording && (
+                <>
+                  <p>Recording complete ({formatTime(recordingTime)})</p>
+                  <audio controls src={URL.createObjectURL(recordedBlob)} className="recording-preview" />
+                  <div className="record-actions">
+                    <button type="button" className="btn btn-primary" onClick={uploadRecording} disabled={uploading}>
+                      {uploading ? "Processing..." : "✓ Use Recording"}
+                    </button>
+                    <button type="button" className="btn btn-secondary" onClick={cancelRecording} disabled={uploading}>
+                      ✗ Discard
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
 
           {jobId && (
             <div className="form-group">
