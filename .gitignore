@@ -42,11 +42,9 @@ services/transcribe/samples/
 *.db-wal
 *.db-shm
 
-# Audio artifacts (keep raw uploads dir)
-uploads/*.mp3
-uploads/*.wav
-uploads/*.ogg
-!uploads/.gitkeep
+# Uploaded audio is runtime data, not source — keep the dir, ignore its contents
+services/api/uploads/*
+!services/api/uploads/.gitkeep
 
 # Logs
 *.log
