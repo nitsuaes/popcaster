@@ -23,7 +23,7 @@ interface Job {
   createdAt: string;
 }
 const jobs = new Map<string, Job>();
-const UPLOADS_DIR = process.env.POPCASTER_UPLOADS ?? "/Users/swim/AGENTS_ONLY/popcaster/services/api/uploads";
+const UPLOADS_DIR = process.env.POPCASTER_UPLOADS ?? path.resolve(import.meta.dir, "../../uploads");
 
 const app = new Hono();
 
@@ -266,7 +266,7 @@ app.get("/api/popcasts/:id/audio/slice", async (c) => {
 });
 
 // ── Job processing (spawns Python transcribe.py) ───────────
-const TRANSCRIBE_PY = "/Users/swim/AGENTS_ONLY/popcaster/services/transcribe/transcribe.py";
+const TRANSCRIBE_PY = process.env.POPCASTER_TRANSCRIBE ?? path.resolve(import.meta.dir, "../../transcribe/transcribe.py");
 
 function processJob(jobId: string): void {
   const job = jobs.get(jobId);
@@ -278,7 +278,7 @@ function processJob(jobId: string): void {
   const args = [TRANSCRIBE_PY, job.filePath, "--title", job.title];
 
   const proc = spawn("uv", ["run", ...args], {
-    cwd: "/Users/swim/AGENTS_ONLY/popcaster",
+    cwd: path.resolve(import.meta.dir, "../.."),
     stdio: ["ignore", "pipe", "pipe"],
   });
 
