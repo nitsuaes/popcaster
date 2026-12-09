@@ -1,11 +1,13 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import type { Popcast } from "@popcaster/shared";
 import { PopcastViewer } from "../components/PopcastViewer";
+import { DeleteButton } from "../components/DeleteButton";
 
 export function HomePage() {
   const [popcasts, setPopcasts] = useState<Popcast[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [sidebarMsg, setSidebarMsg] = useState("");
 
   useEffect(() => {
     fetch("/api/popcasts")
@@ -29,6 +31,23 @@ export function HomePage() {
       });
   }, []);
 
+  const handleDelete = useCallback(async (id: string) => {
+    const res = await fetch(`/api/popcasts/${id}`, { method: "DELETE" });
+    // 404 = already gone server-side (e.g. the dev mock); drop it locally either way
+    if (!res.ok && res.status !== 404) {
+      throw new Error(`server responded ${res.status}`);
+    }
+    // Per-popcast viewer state (sort, filters, popped bubbles) is now orphaned
+    for (const key of Object.keys(localStorage)) {
+      if (key.startsWith("popcaster:") && key.endsWith(`:${id}`)) {
+        localStorage.removeItem(key);
+      }
+    }
+    setSidebarMsg("");
+    setPopcasts((prev) => prev.filter((p) => p.id !== id));
+    setSelectedId((sel) => (sel === id ? null : sel));
+  }, []);
+
   const selected = popcasts.find((p) => p.id === selectedId) ?? popcasts[0] ?? null;
 
   return (
@@ -49,7 +68,7 @@ export function HomePage() {
           ) : (
             <ul className="popcast-list">
               {popcasts.map((p) => (
-                <li key={p.id}>
+                <li key={p.id} className="popcast-row">
                   <button
                     type="button"
                     className={`popcast-item ${p.id === selected?.id ? "active" : ""}`}
@@ -60,10 +79,16 @@ export function HomePage() {
                       {p.bubbles.length} bubbles · {p.speakers.length} speakers
                     </span>
                   </button>
+                  <DeleteButton
+                    label={`Delete ${p.title}`}
+                    onDelete={() => handleDelete(p.id)}
+                    onError={(msg) => setSidebarMsg(`Couldn't delete “${p.title}”: ${msg}`)}
+                  />
                 </li>
               ))}
             </ul>
           )}
+          {sidebarMsg && <p className="sidebar-msg">{sidebarMsg}</p>}
         </aside>
 
         {/* Main content: popcast viewer */}

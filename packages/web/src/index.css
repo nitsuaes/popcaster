@@ -73,9 +73,17 @@ body {
 
 .popcast-list { list-style: none; }
 
+.popcast-row {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin-bottom: 0.25rem;
+}
+
 .popcast-item {
   display: block;
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   text-align: left;
   padding: 0.6rem 0.75rem;
   border: none;
@@ -85,7 +93,6 @@ body {
   font-family: inherit;
   cursor: pointer;
   transition: background 0.15s;
-  margin-bottom: 0.25rem;
 }
 
 .popcast-item:hover { background: rgba(99, 102, 241, 0.1); }
@@ -647,6 +654,47 @@ body {
 .btn-small {
   padding: 0.25rem 0.6rem;
   font-size: 0.75rem;
+}
+
+/* ── Delete control ───────────────────────────────── */
+.delete-btn {
+  background: none;
+  border: none;
+  color: var(--text);
+  font-size: 0.85rem;
+  padding: 0.3rem 0.4rem;
+  border-radius: 4px;
+  cursor: pointer;
+  opacity: 0.4;
+  transition: opacity 0.15s, color 0.15s;
+}
+
+.popcast-row:hover .delete-btn,
+.popcast-row:focus-within .delete-btn { opacity: 0.75; }
+
+.delete-btn:hover,
+.delete-btn:focus-visible {
+  opacity: 1 !important;
+  color: var(--danger);
+}
+
+.delete-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+.delete-confirm { display: flex; align-items: center; gap: 0.25rem; }
+
+.btn-danger {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #fff;
+}
+
+.btn-danger:hover { background: #dc2626; border-color: #dc2626; }
+
+.sidebar-msg {
+  font-size: 0.75rem;
+  color: var(--danger);
+  margin-top: 0.5rem;
+  padding: 0 0.25rem;
 }
 
 .bubbles-preview {

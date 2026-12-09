@@ -136,6 +136,19 @@ export function deletePopcast(id: string): boolean {
   return result.changes > 0;
 }
 
+const audioRefStmt = db.prepare("SELECT 1 FROM popcasts WHERE audio_url = ? LIMIT 1");
+const deleteJobsStmt = db.prepare("DELETE FROM jobs WHERE popcast_id = ?");
+
+/** True if any popcast still references this audio file */
+export function isAudioReferenced(audioUrl: string): boolean {
+  return audioRefStmt.get(audioUrl) !== null;
+}
+
+/** Remove job records belonging to a deleted popcast */
+export function deleteJobsForPopcast(popcastId: string): void {
+  deleteJobsStmt.run(popcastId);
+}
+
 /** Update configs for a popcast */
 export function updatePopcastConfigs(
   id: string,

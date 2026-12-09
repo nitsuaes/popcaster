@@ -3,7 +3,7 @@ import { serve } from "@hono/node-server";
 import { logger } from "hono/logger";
 import { cors } from "hono/cors";
 import { prettyJSON } from "hono/pretty-json";
-import { insertPopcast, getPopcast, listPopcasts, deletePopcast, updatePopcastConfigs, closeDb, insertJob, updateJobStatus, getJob, getStaleJobs } from "./db/index.js";
+import { insertPopcast, getPopcast, listPopcasts, deletePopcast, updatePopcastConfigs, closeDb, insertJob, updateJobStatus, getJob, getStaleJobs, isAudioReferenced, deleteJobsForPopcast } from "./db/index.js";
 import type { CreatePopcastRequest } from "@popcaster/shared";
 import { SCHEMA_VERSION } from "@popcaster/shared";
 import path from "node:path";
@@ -98,10 +98,30 @@ app.get("/api/popcasts/:id", (c) => {
 });
 
 // DELETE /api/popcasts/:id
+// Also removes the uploaded audio file when no other popcast references it.
 app.delete("/api/popcasts/:id", (c) => {
-  const deleted = deletePopcast(c.req.param("id"));
-  if (!deleted) return c.json({ error: "not found" }, 404);
-  return c.json({ success: true });
+  const popcast = getPopcast(c.req.param("id"));
+  if (!popcast) return c.json({ error: "not found" }, 404);
+
+  deletePopcast(popcast.id);
+  deleteJobsForPopcast(popcast.id);
+
+  let removedAudio = false;
+  if (popcast.audioUrl && !isAudioReferenced(popcast.audioUrl)) {
+    const filePath = path.resolve(UPLOADS_DIR, popcast.audioUrl);
+    // Only unlink inside the uploads dir (audioUrl is user-settable via POST)
+    const insideUploads = filePath === UPLOADS_DIR || filePath.startsWith(UPLOADS_DIR + path.sep);
+    if (insideUploads && fs.existsSync(filePath)) {
+      try {
+        fs.unlinkSync(filePath);
+        removedAudio = true;
+      } catch (err) {
+        console.error(`[Delete ${popcast.id}] could not remove audio file:`, err);
+      }
+    }
+  }
+
+  return c.json({ success: true, removedAudio });
 });
 
 // PATCH /api/popcasts/:id — update configs
