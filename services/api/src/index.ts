@@ -8,6 +8,7 @@ import type { CreatePopcastRequest } from "@popcaster/shared";
 import { SCHEMA_VERSION } from "@popcaster/shared";
 import path from "node:path";
 import fs from "node:fs";
+import os from "node:os";
 import { spawn } from "node:child_process";
 import { nanoid } from "nanoid";
 
@@ -193,15 +194,96 @@ app.get("/api/popcasts/:id/export/text", (c) => {
   return c.text(lines.join("\n"), { headers: { "Content-Type": "text/plain; charset=utf-8" } });
 });
 
-// GET /api/popcasts/:id/export/audio (stub — future TTS aggregation)
-app.get("/api/popcasts/:id/export/audio", (c) => {
+// POST /api/popcasts/:id/export/audio
+// Accepts the client's current view (ordered list of bubble segments) and
+// concatenates the corresponding audio slices into a single WAV file.
+app.post("/api/popcasts/:id/export/audio", async (c) => {
   const popcast = getPopcast(c.req.param("id"));
-  if (!popcast) return c.json({ error: "not found" }, 404);
-  return c.json({
-    error: "audio export not yet implemented",
-    note: "This will aggregate bubbles via TTS into a single audio file.",
-  }, 501);
+  if (!popcast) return c.json({ error: "popcast not found" }, 404);
+  if (!popcast.audioUrl) return c.json({ error: "no audio file for this popcast" }, 404);
+
+  const body = await c.req.json();
+  const segments: { startMs: number; durationMs: number }[] = body.segments ?? [];
+  if (!segments.length) return c.json({ error: "no segments provided" }, 400);
+
+  const audioPath = path.join(UPLOADS_DIR, popcast.audioUrl);
+  if (!fs.existsSync(audioPath)) {
+    return c.json({ error: "audio file missing from storage" }, 404);
+  }
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "popcaster-export-"));
+
+  try {
+    // Extract each slice as a WAV file
+    const slicePaths: string[] = [];
+    for (let i = 0; i < segments.length; i++) {
+      const seg = segments[i];
+      const slicePath = path.join(tmpDir, `slice_${i.toString().padStart(4, "0")}.wav`);
+      const result = await runFfmpegSlice(audioPath, seg.startMs, seg.durationMs, slicePath);
+      if (!result) {
+        return c.json({ error: `failed to extract slice ${i}` }, 500);
+      }
+      slicePaths.push(slicePath);
+    }
+
+    // Concatenate all slices into one WAV
+    const concatList = path.join(tmpDir, "concat.txt");
+    const listContent = slicePaths.map((s) => `file '${s}'`).join("\n");
+    fs.writeFileSync(concatList, listContent);
+
+    const outputPath = path.join(tmpDir, "output.wav");
+    const concatOk = await runFfmpegConcat(concatList, outputPath);
+    if (!concatOk) {
+      return c.json({ error: "failed to concatenate audio slices" }, 500);
+    }
+
+    const outputBuffer = fs.readFileSync(outputPath);
+    const title = popcast.title.replace(/[^a-z0-9]/gi, "_").toLowerCase();
+    return new Response(new Uint8Array(outputBuffer), {
+      headers: {
+        "Content-Type": "audio/wav",
+        "Content-Disposition": `attachment; filename="${title}_export.wav"`,
+      },
+    });
+  } finally {
+    // Clean up temp directory
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
 });
+
+function runFfmpegSlice(audioPath: string, startMs: number, durationMs: number, outPath: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    const proc = spawn("ffmpeg", [
+      "-y",
+      "-ss", (startMs / 1000).toFixed(3),
+      "-i", audioPath,
+      "-t", (durationMs / 1000).toFixed(3),
+      "-ar", "44100",
+      "-ac", "2",
+      "-f", "wav",
+      outPath,
+      "-loglevel", "error",
+    ]);
+    proc.on("close", (code) => resolve(code === 0));
+  });
+}
+
+function runFfmpegConcat(concatList: string, outPath: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    const proc = spawn("ffmpeg", [
+      "-y",
+      "-f", "concat",
+      "-safe", "0",
+      "-i", concatList,
+      "-ar", "44100",
+      "-ac", "2",
+      "-f", "wav",
+      outPath,
+      "-loglevel", "error",
+    ]);
+    proc.on("close", (code) => resolve(code === 0));
+  });
+}
 
 // GET /api/popcasts/:id/audio/slice?start=X&duration=Y
 // Returns a WAV slice of the original audio for the given time range.

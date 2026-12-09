@@ -232,6 +232,30 @@ export function PopcastViewer({ popcast }: Props) {
     downloadTranscript(popcast.title, orderedVisible);
   }, [popcast.title, orderedVisible]);
 
+  const handleExportAudio = useCallback(async () => {
+    const segments = orderedVisible.map((b) => ({
+      startMs: b.startOffsetMs,
+      durationMs: b.durationMs,
+    }));
+    try {
+      const res = await fetch(`/api/popcasts/${popcast.id}/export/audio`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ segments }),
+      });
+      if (!res.ok) throw new Error(await res.text());
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${popcast.title.replace(/[^a-z0-9]/gi, "_").toLowerCase()}_export.wav`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      console.error("Audio export failed:", err);
+    }
+  }, [popcast.id, popcast.title, orderedVisible]);
+
   // ── Config save/load ────────────────────────────────────
   const [configs, setConfigs] = useState<Config[]>(popcast.configs ?? []);
 
@@ -292,6 +316,8 @@ export function PopcastViewer({ popcast }: Props) {
         poppedCount={poppedCount}
         onRestorePopped={restorePopped}
         onExportText={handleExportText}
+        onExportAudio={handleExportAudio}
+        hasOriginalAudio={hasOriginalAudio}
         configs={configs}
         onLoadConfig={handleLoadConfig}
         onSaveConfig={handleSaveConfig}

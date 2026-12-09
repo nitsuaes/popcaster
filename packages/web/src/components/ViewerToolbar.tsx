@@ -12,6 +12,8 @@ interface Props {
   poppedCount: number;
   onRestorePopped: () => void;
   onExportText: () => void;
+  onExportAudio?: () => void;
+  hasOriginalAudio?: boolean;
   configs: Config[];
   onLoadConfig: (config: Config) => void;
   onSaveConfig: (name: string) => void;
@@ -28,6 +30,8 @@ export function ViewerToolbar({
   poppedCount,
   onRestorePopped,
   onExportText,
+  onExportAudio,
+  hasOriginalAudio,
   configs,
   onLoadConfig,
   onSaveConfig,
@@ -76,6 +80,11 @@ export function ViewerToolbar({
       <button type="button" className="btn btn-secondary" onClick={onExportText} aria-label="Export transcript">
         📄 Export text
       </button>
+      {hasOriginalAudio && onExportAudio && (
+        <button type="button" className="btn btn-secondary" onClick={onExportAudio} aria-label="Export audio">
+          🔊 Export audio
+        </button>
+      )}
       <ConfigPanel
         blocklist={blocklist}
         onBlocklistChange={onBlocklistChange}
