@@ -21,6 +21,8 @@ import uuid
 from collections import Counter
 from pathlib import Path
 
+import numpy as np
+
 from diarize import label_words
 
 # ── Segmentation tuning ────────────────────────────────────
@@ -227,16 +229,17 @@ def tfidf_keywords(bubble_texts: list[str]) -> list[list[dict]]:
     return results
 
 
-def lda_topics(bubble_texts: list[str], n_topics: int = 5) -> list[list[str]]:
+def lda_topics(bubble_texts: list[str], bubble_keywords: list[list[dict]], n_topics: int = 5) -> list[list[str]]:
     """Assign each bubble a list of topic labels via LDA (sklearn).
 
     Returns a list of topic-name lists, one per bubble.
-    Topic names are built from the top terms of each LDA component.
-    """
-    if len(bubble_texts) < n_topics * 2:
-        # Too few bubbles for meaningful LDA — return empty
-        return [[] for _ in bubble_texts]
+    Topic names are derived from the single most distinctive term per component
+    (highest TF-IDF lift), producing clean single-word labels like ``Interview``
+    rather than concatenated raw-term strings.
 
+    Uses LDA for all episodes; for short ones it clamps n_topics low so the
+    model isn't forced to fragment sparse data into meaningless components.
+    """
     from sklearn.decomposition import LatentDirichletAllocation
     from sklearn.feature_extraction.text import CountVectorizer
 
@@ -254,13 +257,15 @@ def lda_topics(bubble_texts: list[str], n_topics: int = 5) -> list[list[str]]:
     )
     doc_topics = lda.fit_transform(doc_term)
 
-    # Name each topic by its top 3 terms
+    # Name each topic by its single most distinctive term.
     feature_names = vectorizer.get_feature_names_out()
+    doc_freq = np.array(doc_term.sum(axis=0)).flatten() + 1  # smooth
     topic_names: list[str] = []
     for comp in lda.components_:
-        top_idx = comp.argsort()[-3:][::-1]
-        name = " ".join(feature_names[i] for i in top_idx)
-        topic_names.append(name)
+        probs = comp / comp.sum()
+        lift = np.log(probs * (len(bubble_texts) / doc_freq))
+        best_idx = int(lift.argmax())
+        topic_names.append(feature_names[best_idx].capitalize())
 
     # Assign each bubble its dominant topic (probability > 0.3 threshold)
     results: list[list[str]] = []
@@ -285,13 +290,13 @@ def build_popcast(title: str, bubbles_raw: list[list[dict]], topic_count: str = 
     # Topic extraction: map topic_count to n_topics
     n_bubbles = len(texts)
     if topic_count == "few":
-        n_topics = max(3, min(5, n_bubbles // 6))
+        n_topics = max(2, min(4, n_bubbles // 5))
     elif topic_count == "many":
-        n_topics = max(6, min(8, n_bubbles // 6))
+        n_topics = max(3, min(7, n_bubbles // 4))
     else:  # "auto" (default)
-        n_topics = max(3, min(8, n_bubbles // 6))
+        n_topics = max(2, min(5, n_bubbles // 5))
 
-    all_topics = lda_topics(texts, n_topics)
+    all_topics = lda_topics(texts, all_keywords, n_topics)
     print(f"Extracted {n_topics} topics across {n_bubbles} bubbles")
 
     # One Speaker per diarization label, numbered in order of first appearance.
