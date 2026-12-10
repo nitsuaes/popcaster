@@ -16,6 +16,9 @@ Upload or record an episode and every utterance becomes a **bubble** rendered ch
   - [Troubleshooting](#troubleshooting)
 - [Using Popcaster (in-app guide)](#using-popcaster)
 - [Quick start (for developers)](#quick-start-for-developers)
+  - [Prerequisites](#prerequisites)
+  - [Run everything locally](#run-everything-locally)
+  - [Build for production](#build-for-production)
 - [Features](#features)
 - [Keyboard shortcuts](#keyboard-shortcuts)
 - [API](#api)
@@ -190,6 +193,20 @@ bun run build
 ```
 
 Outputs a static site in `packages/web/dist/` and a bundled API binary in `services/api/dist/`.
+
+To test the built output locally:
+
+```sh
+bun run preview   # serves packages/web/dist/ on port 3000
+```
+
+Open **http://localhost:3000**. If you also want the API, start it in another terminal:
+
+```sh
+cd services/api && bun run dist/index.js
+```
+
+The web app will proxy `/api` requests to the backend automatically.
 
 ## Features
 
