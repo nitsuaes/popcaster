@@ -11,6 +11,7 @@
     "dev:api": "bun run --filter @popcaster/api dev",
     "dev:web": "bun run --filter @popcaster/web dev",
     "build": "bun run --filter @popcaster/shared build && bun run --filter @popcaster/api build && bun run --filter @popcaster/web build",
+    "preview": "cd packages/web/dist && bunx serve .",
     "typecheck": "bun run --filter @popcaster/shared typecheck && bun run --filter @popcaster/api typecheck && bun run --filter @popcaster/web typecheck",
     "lint": "biome check .",
     "test": "bun test",
