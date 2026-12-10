@@ -4,6 +4,25 @@ Non-linear podcast player — think [Pop-Up Video](https://en.wikipedia.org/wiki
 
 Upload or record an episode and every utterance becomes a **bubble** rendered chat-style, timestamp-ordered by default. Filter by speaker, topic, or keyword; play individual bubbles or auto-play through any order; pop (remove) bubbles when you've heard them unless pinned. Configurations are saveable and shareable. Export as text or aggregated audio. Installable as a PWA.
 
+## Contents
+
+- [Stack](#stack)
+- [Getting started (first-time / non-developer guide)](#getting-started)
+  - [Step 1 — Open a terminal](#step-1--open-a-terminal)
+  - [Step 2 — Install the prerequisites](#step-2--install-the-prerequisites)
+  - [Step 3 — Get the Popcaster folder](#step-3--get-the-popcaster-folder)
+  - [Step 4 — Install and run](#step-4--install-and-run)
+  - [Step 5 — Open the app](#step-5--open-the-app)
+  - [Troubleshooting](#troubleshooting)
+- [Using Popcaster (in-app guide)](#using-popcaster)
+- [Quick start (for developers)](#quick-start-for-developers)
+- [Features](#features)
+- [Keyboard shortcuts](#keyboard-shortcuts)
+- [API](#api)
+- [Development](#development)
+- [Localization](#localization)
+- [License](#license)
+
 ## Stack
 
 | Layer | Technology |
