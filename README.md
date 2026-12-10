@@ -21,7 +21,24 @@ services/
 └── transcribe/      # audio → popcast pipeline (Python)
 ```
 
-## Quick start
+## Using Popcaster (no technical knowledge needed)
+
+1. **Open the app** — go to `http://localhost:5173` in your browser
+2. **Upload an episode** — click "Create new popcast" and drag in any audio file (mp3, m4a, wav, etc.)
+3. **Wait for processing** — the app will analyze the audio and show you timestamped bubbles
+4. **Browse your library** — see all your episodes on the home screen
+5. **Play and explore** — click any bubble to play it, filter by speaker or topic, pin important moments
+
+### Tips for first-time users
+
+- **Search** — type in the sidebar to filter your library instantly
+- **Keyboard shortcuts** — press `?` anytime to see the cheat sheet
+- **Save your view** — after filtering/sorting how you like it, click "Save config" to remember that setup
+- **Install as an app** — click the install icon in your browser bar to add Popcaster to your dock/desktop
+
+---
+
+## Quick start (for developers)
 
 ### Prerequisites
 
@@ -134,6 +151,17 @@ bun run lint
 ```
 
 Biome has ~70 pre-existing errors on the baseline; `lint-staged` applies fixes on commit.
+
+## Localization
+
+The UI is currently English-only. To add translations:
+
+1. Install `react-intl`: `bun add react-intl`
+2. Wrap the app with `IntlProvider` in `main.tsx`
+3. Extract strings into JSON files per locale (`locales/en.json`, `locales/es.json`, etc.)
+4. Detect system language via `navigator.language` and load the appropriate messages
+
+A minimal setup would take ~2-3 hours for extraction and wiring. If you'd like to contribute a translation, start by copying `locales/en.json` and translating the values.
 
 ## License
 
