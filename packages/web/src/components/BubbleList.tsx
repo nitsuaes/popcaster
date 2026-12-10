@@ -1,5 +1,6 @@
 import type { Bubble as BubbleType, Speaker } from "@popcaster/shared";
 import { useEffect, useRef } from "react";
+import { useT } from "../i18n";
 import type { BubbleStates } from "../state/viewer";
 import { DEFAULT_BUBBLE_STATE } from "../state/viewer";
 import { Bubble } from "./Bubble";
@@ -23,9 +24,11 @@ export function BubbleList({
   playingId,
   onPlay,
   onTogglePin,
-  emptyMessage = "No bubbles match the current filters.",
+  emptyMessage,
   focusedId,
 }: Props) {
+  const t = useT();
+  const resolvedEmpty = emptyMessage ?? t("viewer.emptyFilters");
   const speakerMap = new Map(speakers.map((s) => [s.id, s]));
   const streamRef = useRef<HTMLDivElement>(null);
 
@@ -40,7 +43,7 @@ export function BubbleList({
     <div className="bubble-list">
       <div className="bubble-stream" ref={streamRef}>
         {bubbles.length === 0 ? (
-          <p className="empty-state">{emptyMessage}</p>
+          <p className="empty-state">{resolvedEmpty}</p>
         ) : (
           bubbles.map((bubble) => {
             const state = states[bubble.id] ?? DEFAULT_BUBBLE_STATE;

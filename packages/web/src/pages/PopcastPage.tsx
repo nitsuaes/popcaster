@@ -4,8 +4,10 @@ import { useParams } from "react-router-dom";
 import { DeleteButton } from "../components/DeleteButton";
 import { MetadataEditor } from "../components/MetadataEditor";
 import { PopcastViewer } from "../components/PopcastViewer";
+import { LanguageSwitcher, useT } from "../i18n";
 
 export function PopcastPage() {
+  const t = useT();
   const { id } = useParams<{ id: string }>();
   const [popcast, setPopcast] = useState<Popcast | null>(null);
   const [loading, setLoading] = useState(true);
@@ -29,34 +31,35 @@ export function PopcastPage() {
       .catch(() => setLoading(false));
   }, [id]);
 
-  if (loading) return <div className="empty-state">Loading...</div>;
-  if (!popcast) return <div className="empty-state">Popcast not found.</div>;
+  if (loading) return <div className="empty-state">{t("common.loading")}</div>;
+  if (!popcast) return <div className="empty-state">{t("popcast.notFound")}</div>;
 
   return (
     <div className="app">
       <header className="app-header">
         <a href="/" className="btn btn-secondary">
-          ← Back
+          {t("nav.back")}
         </a>
         <h1>{popcast.title}</h1>
         <div className="toolbar-spacer" />
         {deleteError && <span className="sidebar-msg">{deleteError}</span>}
+        <LanguageSwitcher />
         <button
           type="button"
           className="btn btn-secondary"
           onClick={() => setEditing(true)}
-          aria-label="Edit popcast details"
+          aria-label={t("popcast.editAria")}
         >
-          ✏️ Edit
+          {t("common.edit")}
         </button>
         <DeleteButton
-          label="Delete this popcast"
+          label={t("popcast.deleteLabel")}
           onDelete={async () => {
             const res = await fetch(`/api/popcasts/${popcast.id}`, { method: "DELETE" });
             if (!res.ok && res.status !== 404) throw new Error(`server responded ${res.status}`);
             window.location.href = "/";
           }}
-          onError={(msg) => setDeleteError(`Couldn't delete: ${msg}`)}
+          onError={(msg) => setDeleteError(t("popcast.deleteError", { msg }))}
         />
       </header>
 

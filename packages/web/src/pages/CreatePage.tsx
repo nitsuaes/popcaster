@@ -1,5 +1,6 @@
 import { useState, useRef, useCallback, useEffect } from "react";
 import type { Bubble, Speaker } from "@popcaster/shared";
+import { LanguageSwitcher, useT } from "../i18n";
 
 type Mode = "upload" | "record";
 
@@ -18,6 +19,7 @@ function extensionForMime(mime: string): string {
 }
 
 export function CreatePage() {
+  const t = useT();
   const [title, setTitle] = useState("");
   const [source, setSource] = useState<"recorded" | "converted" | "imported">("converted");
   const [speakers, setSpeakers] = useState<Speaker[]>([]);
@@ -90,9 +92,9 @@ export function CreatePage() {
       }, 1000);
     } catch (err) {
       console.error("Failed to start recording:", err);
-      setJobStatus("Error: Could not access microphone");
+      setJobStatus(t("create.micError"));
     }
-  }, []);
+  }, [t]);
 
   const stopRecording = useCallback(() => {
     if (mediaRecorderRef.current && isRecording) {
@@ -140,7 +142,7 @@ export function CreatePage() {
     setUploading(true);
     setJobId(null);
     setBubbles([]);
-    setJobStatus("Uploading...");
+    setJobStatus(t("create.uploading"));
 
     const formData = new FormData();
     formData.append("file", file);
@@ -157,7 +159,7 @@ export function CreatePage() {
       const data = await res.json();
       setJobId(data.jobId);
       setTitle(data.title);
-      setJobStatus("Processing...");
+      setJobStatus(t("create.processing"));
 
       // Poll job status
       let attempts = 0;
@@ -166,7 +168,11 @@ export function CreatePage() {
         const jRes = await fetch(`/api/jobs/${data.jobId}`);
         if (jRes.ok) {
           const job = await jRes.json();
-          setJobStatus(job.status === "done" ? "Complete!" : `Processing... (${job.status})`);
+          setJobStatus(
+            job.status === "done"
+              ? t("create.statusComplete")
+              : t("create.statusProcessing", { status: job.status })
+          );
           if (job.status === "done") {
             // Fetch the created popcast to get bubbles
             const pRes = await fetch(`/api/popcasts/${job.popcastId}`);
@@ -183,7 +189,7 @@ export function CreatePage() {
         attempts++;
       }
     } catch (err) {
-      setJobStatus(`Error: ${err instanceof Error ? err.message : String(err)}`);
+      setJobStatus(t("create.statusError", { msg: err instanceof Error ? err.message : String(err) }));
     } finally {
       setUploading(false);
     }
@@ -214,75 +220,77 @@ export function CreatePage() {
   return (
     <div className="app">
       <header className="app-header">
-        <a href="/" className="btn btn-secondary">← Back</a>
-        <h1>Create Popcast</h1>
+        <a href="/" className="btn btn-secondary">{t("nav.back")}</a>
+        <h1>{t("create.title")}</h1>
+        <div className="toolbar-spacer" />
+        <LanguageSwitcher />
       </header>
 
       <main className="app-main">
         <form onSubmit={handleSubmit} className="create-form">
           <div className="form-group">
-            <label htmlFor="title">Title</label>
+            <label htmlFor="title">{t("create.titleLabel")}</label>
             <input
               id="title"
               type="text"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="My awesome popcast"
+              placeholder={t("create.titlePlaceholder")}
               required
               disabled={uploading || isRecording}
             />
           </div>
 
           <div className="form-group">
-            <label>Source</label>
+            <label>{t("create.sourceLabel")}</label>
             <select value={source} onChange={(e) => setSource(e.target.value as typeof source)} disabled={uploading || isRecording}>
-              <option value="recorded">Recorded in browser</option>
-              <option value="converted">Converted from audio</option>
-              <option value="imported">Imported from podcast</option>
+              <option value="recorded">{t("create.sourceRecorded")}</option>
+              <option value="converted">{t("create.sourceConverted")}</option>
+              <option value="imported">{t("create.sourceImported")}</option>
             </select>
           </div>
 
           {/* Transcription settings */}
           <details className="settings-group">
-            <summary>⚙️ Transcription settings</summary>
+            <summary>{t("create.settingsSummary")}</summary>
             <div className="settings-content">
               <div className="form-group">
-                <label htmlFor="diarization">Diarization quality</label>
+                <label htmlFor="diarization">{t("create.diarizationLabel")}</label>
                 <select
                   id="diarization"
                   value={diarizationQuality}
                   onChange={(e) => setDiarizationQuality(e.target.value as any)}
                   disabled={uploading || isRecording}
                 >
-                  <option value="fast">Fast (less accurate, low CPU)</option>
-                  <option value="balanced">Balanced (default)</option>
-                  <option value="quality">Quality (more accurate, high CPU)</option>
+                  <option value="fast">{t("create.diarizationFast")}</option>
+                  <option value="balanced">{t("create.diarizationBalanced")}</option>
+                  <option value="quality">{t("create.diarizationQuality")}</option>
                 </select>
-                <small>Affects how well the transcriber distinguishes between speakers.</small>
+                <small>{t("create.diarizationHint")}</small>
               </div>
 
               <div className="form-group">
-                <label htmlFor="topicCount">Topic extraction</label>
+                <label htmlFor="topicCount">{t("create.topicLabel")}</label>
                 <select
                   id="topicCount"
                   value={topicCount}
                   onChange={(e) => setTopicCount(e.target.value as any)}
                   disabled={uploading || isRecording}
                 >
-                  <option value="auto">Auto (heuristic based on length)</option>
-                  <option value="few">Few (3–5 topics)</option>
-                  <option value="many">Many (6–8 topics)</option>
+                  <option value="auto">{t("create.topicAuto")}</option>
+                  <option value="few">{t("create.topicFew")}</option>
+                  <option value="many">{t("create.topicMany")}</option>
                 </select>
-                <small>Cluster bubbles into topics for filtering.</small>
+                <small>{t("create.topicHint")}</small>
               </div>
 
               <div className="form-group">
-                <label>Skip speakers from transcript</label>
-                <small>Leave empty to include all detected speakers.</small>
+                <label>{t("create.skipLabel")}</label>
+                <small>{t("create.skipHint")}</small>
                 <div className="skip-speakers-input">
                   <input
                     type="text"
-                    placeholder="e.g. 'Speaker 1', 'Music', 'Background'"
+                    placeholder={t("create.skipPlaceholder")}
                     disabled={uploading || isRecording}
                     onKeyDown={(e) => {
                       if (e.key === "Enter") {
@@ -302,7 +310,7 @@ export function CreatePage() {
                         {s}
                         <button
                           type="button"
-                          aria-label={`Remove ${s}`}
+                          aria-label={t("create.skipRemoveAria", { name: s })}
                           onClick={() => setSkipSpeakers(skipSpeakers.filter((x) => x !== s))}
                         >
                           ×
@@ -315,7 +323,7 @@ export function CreatePage() {
             </div>
           </details>
           <div className="form-group">
-            <label>Input method</label>
+            <label>{t("create.inputMethod")}</label>
             <div className="mode-toggle">
               <button
                 type="button"
@@ -323,7 +331,7 @@ export function CreatePage() {
                 onClick={() => setMode("upload")}
                 disabled={isRecording || uploading}
               >
-                📁 Upload file
+                {t("create.uploadFile")}
               </button>
               <button
                 type="button"
@@ -331,7 +339,7 @@ export function CreatePage() {
                 onClick={() => setMode("record")}
                 disabled={isRecording || uploading}
               >
-                🎙️ Record
+                {t("create.record")}
               </button>
             </div>
           </div>
@@ -344,7 +352,7 @@ export function CreatePage() {
               onDragLeave={() => setDragOver(false)}
               onDrop={handleDrop}
             >
-              <p>{uploading ? "Uploading..." : "Drop an audio file here, or click to upload"}</p>
+              <p>{uploading ? t("create.uploading") : t("create.dropPrompt")}</p>
               <input
                 type="file"
                 accept="audio/*"
@@ -353,7 +361,7 @@ export function CreatePage() {
                 disabled={uploading}
                 onChange={handleFileSelect}
               />
-              {!uploading && <label htmlFor="audio-upload" className="btn btn-secondary">Choose File</label>}
+              {!uploading && <label htmlFor="audio-upload" className="btn btn-secondary">{t("create.chooseFile")}</label>}
             </div>
           )}
 
@@ -362,9 +370,9 @@ export function CreatePage() {
             <div className="record-zone">
               {!isRecording && !recordedBlob && (
                 <>
-                  <p>Click to start recording</p>
+                  <p>{t("create.recordPrompt")}</p>
                   <button type="button" className="btn btn-primary record-btn" onClick={startRecording}>
-                    🔴 Start Recording
+                    {t("create.startRecording")}
                   </button>
                 </>
               )}
@@ -375,23 +383,23 @@ export function CreatePage() {
                     <span className="recording-dot" />
                     <span className="recording-time">{formatTime(recordingTime)}</span>
                   </div>
-                  <p>Recording... click stop when done</p>
+                  <p>{t("create.recordingPrompt")}</p>
                   <button type="button" className="btn btn-secondary" onClick={stopRecording}>
-                    ⏹️ Stop Recording
+                    {t("create.stopRecording")}
                   </button>
                 </>
               )}
 
               {recordedBlob && !isRecording && (
                 <>
-                  <p>Recording complete ({formatTime(recordingTime)})</p>
+                  <p>{t("create.recordComplete", { time: formatTime(recordingTime) })}</p>
                   <audio controls src={URL.createObjectURL(recordedBlob)} className="recording-preview" />
                   <div className="record-actions">
                     <button type="button" className="btn btn-primary" onClick={uploadRecording} disabled={uploading}>
-                      {uploading ? "Processing..." : "✓ Use Recording"}
+                      {uploading ? t("create.processing") : t("create.useRecording")}
                     </button>
                     <button type="button" className="btn btn-secondary" onClick={cancelRecording} disabled={uploading}>
-                      ✗ Discard
+                      {t("create.discard")}
                     </button>
                   </div>
                 </>
@@ -401,7 +409,7 @@ export function CreatePage() {
 
           {jobId && (
             <div className="form-group">
-              <label>Transcription Status</label>
+              <label>{t("create.statusLabel")}</label>
               <p style={{ color: jobStatus.includes("Error") ? "#ef4444" : "#94a3b8" }}>{jobStatus}</p>
             </div>
           )}
@@ -409,7 +417,7 @@ export function CreatePage() {
           {/* Bubbles preview (populated after transcription) */}
           {bubbles.length > 0 && (
             <div className="bubbles-preview">
-              <h3>Bubbles ({bubbles.length})</h3>
+              <h3>{t("create.bubblesPreview", { count: bubbles.length })}</h3>
               {bubbles.map((b) => (
                 <div key={b.id} className="bubble-preview-item">
                   <span className="bubble-speaker">{b.speakerId}</span>
@@ -420,7 +428,7 @@ export function CreatePage() {
           )}
 
           <button type="submit" className="btn btn-primary" disabled={!title || bubbles.length === 0 || uploading}>
-            Save Popcast
+            {t("create.savePopcast")}
           </button>
         </form>
       </main>

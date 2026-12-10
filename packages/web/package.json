@@ -12,6 +12,7 @@
     "@popcaster/shared": "workspace:*",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
+    "react-intl": "^12.2.3",
     "react-router-dom": "^7.0.0"
   },
   "devDependencies": {

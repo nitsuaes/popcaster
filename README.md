@@ -21,20 +21,128 @@ services/
 └── transcribe/      # audio → popcast pipeline (Python)
 ```
 
-## Using Popcaster (no technical knowledge needed)
+## Getting started
 
-1. **Open the app** — go to `http://localhost:5173` in your browser
-2. **Upload an episode** — click "Create new popcast" and drag in any audio file (mp3, m4a, wav, etc.)
-3. **Wait for processing** — the app will analyze the audio and show you timestamped bubbles
-4. **Browse your library** — see all your episodes on the home screen
-5. **Play and explore** — click any bubble to play it, filter by speaker or topic, pin important moments
+Popcaster runs locally on your own computer. You'll use a **terminal** — a window
+where you type commands — to start it. Never used one? No problem. Follow along
+and copy each command exactly; you don't need to understand what they do.
 
-### Tips for first-time users
+> **What you'll need**
+> - **Bun** — runs the app. *Required.*
+> - **ffmpeg** and **uv** — only needed to turn audio into bubbles (transcription).
+>   If you just want to browse and play popcasts that already exist, you can skip these.
 
-- **Search** — type in the sidebar to filter your library instantly
-- **Keyboard shortcuts** — press `?` anytime to see the cheat sheet
-- **Save your view** — after filtering/sorting how you like it, click "Save config" to remember that setup
-- **Install as an app** — click the install icon in your browser bar to add Popcaster to your dock/desktop
+### Step 1 — Open a terminal
+
+| System | How to open it |
+|---|---|
+| **macOS** | Press `Cmd + Space`, type **Terminal**, press `Enter`. (Or: Finder → Applications → Utilities → Terminal.) |
+| **Windows** | Right-click the **Start** button (or press `Win + X`) and choose **Terminal** or **PowerShell**. (Or press `Win + R`, type `powershell`, press `Enter`.) |
+| **Linux** | Press `Ctrl + Alt + T`. (Or find **Terminal** in your applications menu.) |
+
+A window with a text prompt appears. You'll paste a command, then press `Enter`.
+Wait for it to finish (the prompt comes back) before typing the next one.
+
+### Step 2 — Install the prerequisites
+
+Copy the line(s) for your system into the terminal and press `Enter`.
+
+**Bun** (required):
+- macOS / Linux: `curl -fsSL https://bun.sh/install | bash`
+- Windows (PowerShell): `powershell -c "irm bun.sh/install.ps1 | iex"`
+- Any OS that already has Node.js: `npm install -g bun`
+
+**ffmpeg** (only for transcription):
+- macOS: `brew install ffmpeg`
+- Windows: `winget install ffmpeg`
+- Linux (Debian/Ubuntu): `sudo apt install ffmpeg` · (Fedora): `sudo dnf install ffmpeg`
+
+**uv** (only for transcription):
+- macOS / Linux: `curl -LsSf https://astral.sh/uv/install.sh | sh`
+- Windows (PowerShell): `powershell -c "irm https://astral.sh/uv/install.ps1 | iex"`
+
+> **After installing, close the terminal and open a new one.** A fresh terminal
+> is what lets it find the tools you just added. Check Bun with `bun --version` —
+> it should print a version number like `1.2.19`.
+
+### Step 3 — Get the Popcaster folder
+
+If you don't have the code yet, either:
+- **Download** it from GitHub: click the green **Code** button → *Download ZIP*,
+  unzip it, and note where the `popcaster` folder ended up (e.g. your Downloads); or
+- **Clone** it (if you have git): `git clone https://github.com/nitsuaes/popcaster.git`
+
+Now tell the terminal to work inside that folder using `cd` ("change directory"):
+
+```sh
+cd path/to/popcaster
+```
+
+Tip: type `cd ` (with a space at the end), then **drag the folder** into the
+terminal window — it fills in the correct path for you. Press `Enter`.
+
+### Step 4 — Install and run
+
+```sh
+# Install the app's dependencies. Only needed the first time (or after updates).
+bun install
+```
+
+Popcaster has two parts, and both need to stay running. Open a **second terminal**
+(repeat Step 1, then `cd` into the folder again), and run one command in each:
+
+```sh
+# Terminal 1 — the backend (stores your popcasts). Leave this window open.
+bun run dev:api
+
+# Terminal 2 — the web app. Leave this window open too.
+bun run dev:web
+```
+
+### Step 5 — Open the app
+
+In your web browser, go to **http://localhost:5173**. That's it — you're in.
+
+- To **stop** Popcaster, click each terminal window and press `Ctrl + C`.
+- To **start it again** next time, open two terminals, `cd` into the folder in
+  each, and run the two `bun run dev:…` commands again. You don't need to
+  reinstall anything.
+
+### Troubleshooting
+
+- **`command not found: bun`** — Bun isn't installed, or you kept using the *old*
+  terminal after installing. Close it, open a brand-new one, and try again.
+- **`address already in use`** (or the port is busy) — Popcaster is probably
+  already running in another terminal. Close the old one, or restart your computer.
+- **Transcription fails or never finishes** — make sure `ffmpeg` and `uv` are
+  installed (Step 2), open a new terminal, and try again.
+- **Blank page at localhost:5173** — check that the `bun run dev:web` terminal is
+  still open and printed a URL. If it showed an error, run `bun install` once more.
+
+---
+
+## Using Popcaster
+
+Once the app is open in your browser:
+
+1. **Upload an episode** — click **New Popcast** and drag in any audio file
+   (mp3, m4a, wav, etc.), or record straight from your microphone.
+2. **Wait for processing** — the app analyzes the audio and turns it into
+   timestamped bubbles.
+3. **Browse your library** — all your episodes appear on the home screen.
+4. **Play and explore** — click any bubble to play it, filter by speaker or topic,
+   pin important moments, and pop (hide) bubbles once you've heard them.
+
+### Tips
+
+- **Search** — type in the sidebar to filter your library instantly (press `l` to jump there).
+- **Keyboard shortcuts** — press `?` anytime for the cheat sheet.
+- **Save your view** — after filtering/sorting how you like it, open **⚙️ Filters**
+  and choose **Save current view as config**. You can export configs and import
+  them into other episodes.
+- **Change language** — use the language menu in the top-right of the header.
+- **Install as an app** — click the install icon in your browser's address bar to
+  add Popcaster to your dock or desktop.
 
 ---
 
@@ -43,23 +151,18 @@ services/
 ### Prerequisites
 
 - [Bun](https://bun.sh/) ≥ 1.2
-- [ffmpeg](https://ffmpeg.org/) (`brew install ffmpeg`) — for transcription
-- [uv](https://docs.astral.sh/uv/) (`brew install uv`) — for transcription
+- [ffmpeg](https://ffmpeg.org/) — for transcription
+- [uv](https://docs.astral.sh/uv/) — for transcription
 
 ### Run everything locally
 
 ```sh
-# Install JS dependencies
 bun install
-
-# Start API (hot-reloaded on :3000)
-bun run dev:api
-
-# In another terminal, start the web app (dev server on :5173)
-bun run dev:web
+bun run dev:api   # Hono API on :3000 (hot-reloaded)
+bun run dev:web   # Vite dev server on :5173 (proxies /api to :3000)
 ```
 
-Open `http://localhost:5173`. The Vite dev server proxies `/api` requests to the running Hono instance.
+Open `http://localhost:5173`.
 
 ### Build for production
 
@@ -154,14 +257,29 @@ Biome has ~70 pre-existing errors on the baseline; `lint-staged` applies fixes o
 
 ## Localization
 
-The UI is currently English-only. To add translations:
+The UI is internationalized with [react-intl](https://formatjs.github.io/docs/react-intl/)
+and ships with **English** and **Spanish**. On first load it picks your browser's
+language automatically; you can override it any time with the **language menu** in
+the header (top-right), and the choice is remembered.
 
-1. Install `react-intl`: `bun add react-intl`
-2. Wrap the app with `IntlProvider` in `main.tsx`
-3. Extract strings into JSON files per locale (`locales/en.json`, `locales/es.json`, etc.)
-4. Detect system language via `navigator.language` and load the appropriate messages
+- **Strings** live in `packages/web/src/i18n/messages/<locale>.ts`. `en.ts` is the
+  source of truth; every other locale is typed against it (`Record<MessageKey, string>`),
+  so a missing or misspelled key fails the build.
+- **Detection & switching** live in `packages/web/src/i18n/index.tsx`
+  (`LocaleProvider`, `useLocale`, `useT`, `LanguageSwitcher`). The provider wraps
+  the app in `main.tsx` and keeps `<html lang>` in sync.
+- Components translate with the typed helper: `const t = useT(); t("home.library")`.
+  Any untranslated key falls back to its English `defaultMessage`, so partial
+  catalogs are safe to ship.
 
-A minimal setup would take ~2-3 hours for extraction and wiring. If you'd like to contribute a translation, start by copying `locales/en.json` and translating the values.
+### Adding a language
+
+1. Create `packages/web/src/i18n/messages/<code>.ts` exporting a
+   `Record<MessageKey, string>` — copy `es.ts` as a template and translate the values.
+2. Add an entry to `SUPPORTED_LOCALES` in `i18n/index.tsx`.
+
+That's it — the switcher and auto-detection pick it up automatically. To contribute
+a translation, copy `es.ts`, translate it, and open a PR.
 
 ## License
 

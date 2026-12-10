@@ -1,5 +1,6 @@
 import type { Bubble as BubbleType, Speaker } from "@popcaster/shared";
 import { speakerColor } from "@popcaster/shared";
+import { useT } from "../i18n";
 
 interface Props {
   bubble: BubbleType;
@@ -13,15 +14,17 @@ interface Props {
 }
 
 export function Bubble({ bubble, speaker, isPlaying, pinned, played, onPlay, onTogglePin, focused = false }: Props) {
+  const t = useT();
   const color = speaker?.color ?? speakerColor(speaker?.name ?? bubble.speakerId);
-  const speakerName = speaker?.name ?? `Speaker ${bubble.speakerId}`;
+  const speakerName = speaker?.name ?? t("bubble.speakerFallback", { id: bubble.speakerId });
+  const time = formatTime(bubble.startOffsetMs);
 
   return (
     <article
       className={`bubble${pinned ? " pinned" : ""}${isPlaying ? " playing" : ""}${focused ? " focused" : ""}`}
       data-bubble-id={bubble.id}
       style={{ borderLeftColor: color }}
-      aria-label={`${speakerName} at ${formatTime(bubble.startOffsetMs)}`}
+      aria-label={t("bubble.ariaLabel", { speaker: speakerName, time })}
       aria-current={focused ? "true" : undefined}
     >
       <header className="bubble-header">
@@ -29,11 +32,7 @@ export function Bubble({ bubble, speaker, isPlaying, pinned, played, onPlay, onT
           {speakerName}
         </span>
         <span className="bubble-time">
-          {isPlaying
-            ? "speaking…"
-            : played
-              ? `${formatTime(bubble.startOffsetMs)} · played`
-              : formatTime(bubble.startOffsetMs)}
+          {isPlaying ? t("bubble.speaking") : played ? t("bubble.played", { time }) : time}
         </span>
       </header>
 
@@ -41,7 +40,7 @@ export function Bubble({ bubble, speaker, isPlaying, pinned, played, onPlay, onT
         type="button"
         className="bubble-body"
         onClick={() => onPlay(bubble)}
-        aria-label={`Play bubble: ${bubble.text}`}
+        aria-label={t("bubble.playAria", { text: bubble.text })}
       >
         {bubble.text}
       </button>
@@ -59,8 +58,8 @@ export function Bubble({ bubble, speaker, isPlaying, pinned, played, onPlay, onT
           className={`btn-icon pin-btn${pinned ? " is-pinned" : ""}`}
           onClick={() => onTogglePin(bubble)}
           aria-pressed={pinned}
-          aria-label={pinned ? "Unpin bubble" : "Pin bubble so it stays visible after playing"}
-          title={pinned ? "Unpin" : "Pin"}
+          aria-label={pinned ? t("bubble.unpinAria") : t("bubble.pinAria")}
+          title={pinned ? t("bubble.unpinTitle") : t("bubble.pinTitle")}
         >
           {pinned ? "📌" : "📍"}
         </button>

@@ -3,8 +3,10 @@ import type { Popcast } from "@popcaster/shared";
 import { PopcastViewer } from "../components/PopcastViewer";
 import { DeleteButton } from "../components/DeleteButton";
 import { MetadataEditor } from "../components/MetadataEditor";
+import { LanguageSwitcher, useT } from "../i18n";
 
 export function HomePage() {
+  const t = useT();
   const [popcasts, setPopcasts] = useState<Popcast[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -84,30 +86,32 @@ export function HomePage() {
   return (
     <div className="app">
       <header className="app-header">
-        <h1>Popcaster</h1>
-        <a href="/create" className="btn btn-primary">New Popcast</a>
+        <h1>{t("app.name")}</h1>
+        <div className="toolbar-spacer" />
+        <LanguageSwitcher />
+        <a href="/create" className="btn btn-primary">{t("nav.newPopcast")}</a>
       </header>
 
       <main className="app-main">
         {/* Sidebar: popcast list */}
         <aside className="sidebar">
-          <h2>Library</h2>
+          <h2>{t("home.library")}</h2>
           <div className="sidebar-search">
             <input
               ref={searchRef}
               type="text"
-              placeholder="Search popcasts…  (l)"
+              placeholder={t("home.searchPlaceholder")}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              aria-label="Search library"
+              aria-label={t("home.searchAria")}
             />
           </div>
           {loading ? (
-            <p>Loading...</p>
+            <p>{t("common.loading")}</p>
           ) : popcasts.length === 0 ? (
-            <p>No popcasts yet. Create one!</p>
+            <p>{t("home.empty")}</p>
           ) : filteredPopcasts.length === 0 ? (
-            <p>No popcasts match "{searchQuery}".</p>
+            <p>{t("home.noMatch", { query: searchQuery })}</p>
           ) : (
             <ul className="popcast-list">
               {filteredPopcasts.map((p) => (
@@ -119,13 +123,13 @@ export function HomePage() {
                   >
                     <span className="popcast-title">{p.title}</span>
                     <span className="popcast-meta">
-                      {p.bubbles.length} bubbles · {p.speakers.length} speakers
+                      {t("home.meta", { bubbles: p.bubbles.length, speakers: p.speakers.length })}
                     </span>
                   </button>
                   <DeleteButton
-                    label={`Delete ${p.title}`}
+                    label={t("home.deleteLabel", { title: p.title })}
                     onDelete={() => handleDelete(p.id)}
-                    onError={(msg) => setSidebarMsg(`Couldn't delete "${p.title}": ${msg}`)}
+                    onError={(msg) => setSidebarMsg(t("home.deleteError", { title: p.title, msg }))}
                   />
                 </li>
               ))}
@@ -149,9 +153,9 @@ export function HomePage() {
                   type="button"
                   className="btn btn-small"
                   onClick={() => setEditing(true)}
-                  aria-label={`Edit details of ${selected.title}`}
+                  aria-label={t("home.editAria", { title: selected.title })}
                 >
-                  ✏️ Edit
+                  {t("common.edit")}
                 </button>
               </div>
               <PopcastViewer key={selected.id} popcast={selected} />
@@ -169,7 +173,7 @@ export function HomePage() {
             </>
           ) : (
             <div className="empty-state">
-              <p>Select a popcast or create a new one.</p>
+              <p>{t("home.selectPrompt")}</p>
             </div>
           )}
         </div>

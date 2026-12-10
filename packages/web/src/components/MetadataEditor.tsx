@@ -1,6 +1,7 @@
 import { speakerColor } from "@popcaster/shared";
 import type { Popcast, Speaker } from "@popcaster/shared";
 import { useEffect, useRef, useState } from "react";
+import { useT } from "../i18n";
 
 interface Props {
   popcast: Popcast;
@@ -14,6 +15,7 @@ const NAME_MAX = 60;
 
 /** Modal for renaming a popcast, editing its description, and renaming/recoloring speakers. */
 export function MetadataEditor({ popcast, onClose, onSaved }: Props) {
+  const t = useT();
   const [title, setTitle] = useState(popcast.title);
   const [description, setDescription] = useState(popcast.description ?? "");
   const [speakers, setSpeakers] = useState<Speaker[]>(() =>
@@ -76,7 +78,7 @@ export function MetadataEditor({ popcast, onClose, onSaved }: Props) {
       }
       onSaved((await res.json()) as Popcast);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "could not save");
+      setError(err instanceof Error ? err.message : t("metadata.couldNotSave"));
       setSaving(false);
     }
   }
@@ -87,12 +89,12 @@ export function MetadataEditor({ popcast, onClose, onSaved }: Props) {
     <div className="modal-backdrop">
       <div className="modal" role="dialog" aria-modal="true" aria-labelledby="metadata-heading" ref={dialogRef}>
         <h2 id="metadata-heading" className="modal-title">
-          Edit details
+          {t("metadata.heading")}
         </h2>
 
         <form onSubmit={handleSubmit} className="modal-body">
           <label className="field">
-            <span className="field-label">Title</span>
+            <span className="field-label">{t("metadata.titleLabel")}</span>
             <input
               type="text"
               value={title}
@@ -104,19 +106,19 @@ export function MetadataEditor({ popcast, onClose, onSaved }: Props) {
           </label>
 
           <label className="field">
-            <span className="field-label">Description</span>
+            <span className="field-label">{t("metadata.descLabel")}</span>
             <textarea
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               maxLength={DESCRIPTION_MAX}
               rows={3}
-              placeholder="Optional subtitle shown under the title"
+              placeholder={t("metadata.descPlaceholder")}
             />
           </label>
 
           <fieldset className="field">
-            <legend className="field-label">Speakers</legend>
-            <p className="field-hint">Names and colors apply across the whole popcast.</p>
+            <legend className="field-label">{t("metadata.speakersLegend")}</legend>
+            <p className="field-hint">{t("metadata.speakersHint")}</p>
             {speakers.map((s, i) => (
               <div key={s.id} className="speaker-edit-row">
                 <input
@@ -126,7 +128,7 @@ export function MetadataEditor({ popcast, onClose, onSaved }: Props) {
                   onChange={(e) =>
                     setSpeakers((prev) => prev.map((p, j) => (j === i ? { ...p, color: e.target.value } : p)))
                   }
-                  aria-label={`Color for ${s.name}`}
+                  aria-label={t("metadata.colorAria", { name: s.name })}
                 />
                 <input
                   type="text"
@@ -136,7 +138,7 @@ export function MetadataEditor({ popcast, onClose, onSaved }: Props) {
                     setSpeakers((prev) => prev.map((p, j) => (j === i ? { ...p, name: e.target.value } : p)))
                   }
                   maxLength={NAME_MAX}
-                  aria-label={`Name for speaker ${i + 1}`}
+                  aria-label={t("metadata.nameAria", { index: i + 1 })}
                 />
                 <button
                   type="button"
@@ -146,9 +148,9 @@ export function MetadataEditor({ popcast, onClose, onSaved }: Props) {
                       prev.map((p, j) => (j === i ? { ...p, color: speakerColor(p.name || s.name) } : p)),
                     )
                   }
-                  title="Reset to the auto-assigned color"
+                  title={t("metadata.autoTitle")}
                 >
-                  Auto
+                  {t("metadata.auto")}
                 </button>
               </div>
             ))}
@@ -158,10 +160,10 @@ export function MetadataEditor({ popcast, onClose, onSaved }: Props) {
 
           <div className="modal-actions">
             <button type="button" className="btn btn-secondary" onClick={onClose} disabled={saving}>
-              Cancel
+              {t("common.cancel")}
             </button>
             <button type="submit" className="btn btn-primary" disabled={saving || !dirty || !title.trim()}>
-              {saving ? "Saving…" : "Save changes"}
+              {saving ? t("metadata.saving") : t("metadata.saveChanges")}
             </button>
           </div>
         </form>

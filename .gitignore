@@ -35,10 +35,21 @@ venv/
 # Transcription pipeline artifacts
 services/transcribe/out/
 services/transcribe/samples/
-# Raw audio from transcription samples/tests
-services/transcribe/*.wav
-services/transcribe/*.m4a
-services/transcribe/*.mp3
+
+# Raw audio anywhere in the repo — always runtime/test data, never source
+*.wav
+*.m4a
+*.m4b
+*.mp3
+*.flac
+*.ogg
+*.oga
+*.opus
+*.aiff
+*.aif
+*.wma
+*.webm
+*.mp4
 
 # SQLite
 *.db

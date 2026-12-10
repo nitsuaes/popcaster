@@ -1,3 +1,5 @@
+import { useT } from "../i18n";
+
 interface Props {
   supported: boolean;
   isAutoPlaying: boolean;
@@ -23,13 +25,14 @@ export function PlaybackBar({
   onStop,
   onShowShortcuts,
 }: Props) {
+  const t = useT();
   const shortcutsBtn = (
     <button
       type="button"
       className="btn btn-small shortcuts-btn"
       onClick={onShowShortcuts}
-      aria-label="Keyboard shortcuts"
-      title="Keyboard shortcuts (?)"
+      aria-label={t("playback.shortcutsAria")}
+      title={t("playback.shortcutsTitle")}
     >
       ⌨️
     </button>
@@ -37,24 +40,22 @@ export function PlaybackBar({
 
   if (!supported) {
     return (
-      <footer className="playback-bar" role="region" aria-label="Playback">
-        <p className="playback-note">
-          Speech playback isn’t available in this browser. Chrome, Edge, and Safari support it.
-        </p>
+      <footer className="playback-bar" role="region" aria-label={t("playback.regionAria")}>
+        <p className="playback-note">{t("playback.unsupported")}</p>
         {shortcutsBtn}
       </footer>
     );
   }
 
   return (
-    <footer className="playback-bar" role="region" aria-label="Playback">
+    <footer className="playback-bar" role="region" aria-label={t("playback.regionAria")}>
       <button
         type="button"
         className="btn btn-primary play-all-btn"
         onClick={isAutoPlaying ? onStop : onPlayAll}
         disabled={!isAutoPlaying && !canPlayAll}
       >
-        {isAutoPlaying ? "⏹ Stop" : "▶ Play all"}
+        {isAutoPlaying ? t("playback.stop") : t("playback.playAll")}
       </button>
 
       {isAutoPlaying && (
@@ -67,13 +68,13 @@ export function PlaybackBar({
         {nowPlayingText
           ? `${activeSource === "original" ? "🔊" : "🗣️"} ${truncate(nowPlayingText, 90)}`
           : isAutoPlaying
-            ? "Starting…"
-            : "Tap a bubble to hear it."}
+            ? t("playback.starting")
+            : t("playback.tapBubble")}
       </span>
 
       {hasOriginalAudio && !nowPlayingText && (
-        <span className="audio-badge" title="Original audio available">
-          🔊 Original
+        <span className="audio-badge" title={t("playback.originalTitle")}>
+          {t("playback.originalBadge")}
         </span>
       )}
 

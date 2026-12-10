@@ -1,5 +1,6 @@
 import type { Config, SortBy } from "@popcaster/shared";
 import { useEffect, useRef, useState } from "react";
+import { useT } from "../i18n";
 
 interface Props {
   blocklist: string[];
@@ -34,6 +35,7 @@ export function ConfigPanel({
   onImportConfigs,
   saveRequest = 0,
 }: Props) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState("");
   const [saveName, setSaveName] = useState("");
@@ -50,12 +52,12 @@ export function ConfigPanel({
   }, [saveRequest]);
 
   async function handleImport(file: File) {
-    setIoMsg("Importing…");
+    setIoMsg(t("config.importing"));
     try {
       const msg = await onImportConfigs(await file.text());
       setIoMsg(msg);
     } catch (err) {
-      setIoMsg(err instanceof Error ? err.message : "Import failed");
+      setIoMsg(err instanceof Error ? err.message : t("config.importFailed"));
     }
   }
 
@@ -78,18 +80,28 @@ export function ConfigPanel({
     setShowSaveDialog(false);
   }
 
+  const currentView = [
+    t("config.currentSort", { sort: sortBy }),
+    t("config.currentSpeakers", { count: activeSpeakerIds.size }),
+    activeTopicCount > 0 ? t("config.currentTopics", { count: activeTopicCount }) : null,
+    blocklist.length > 0 ? t("config.currentBlocked", { count: blocklist.length }) : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
   return (
     <div className="config-panel">
       <button type="button" className="btn btn-secondary" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
-        ⚙️ Filters{blocklist.length > 0 ? ` (${blocklist.length})` : ""}
+        {t("config.filtersButton")}
+        {blocklist.length > 0 ? ` (${blocklist.length})` : ""}
       </button>
 
       {open && (
-        <div className="config-drawer" role="dialog" aria-label="Bubble filters">
+        <div className="config-drawer" role="dialog" aria-label={t("config.drawerAria")}>
           {/* Saved configs section */}
           {configs.length > 0 && (
             <>
-              <h3>Saved configs</h3>
+              <h3>{t("config.savedConfigs")}</h3>
               <div className="config-list">
                 {configs.map((cfg) => (
                   <div key={cfg.id} className="config-item">
@@ -98,9 +110,9 @@ export function ConfigPanel({
                       type="button"
                       className="btn btn-small"
                       onClick={() => onLoadConfig(cfg)}
-                      aria-label={`Load config: ${cfg.name}`}
+                      aria-label={t("config.loadAria", { name: cfg.name })}
                     >
-                      Load
+                      {t("config.load")}
                     </button>
                   </div>
                 ))}
@@ -110,10 +122,8 @@ export function ConfigPanel({
           )}
 
           {/* Share configs section */}
-          <h3>Share configs</h3>
-          <p className="config-hint">
-            Export the saved configs as JSON, or load a file from another popcast. Speaker rules carry over by name.
-          </p>
+          <h3>{t("config.shareConfigs")}</h3>
+          <p className="config-hint">{t("config.shareHint")}</p>
           <div className="config-io">
             <button
               type="button"
@@ -123,12 +133,12 @@ export function ConfigPanel({
                 onExportConfigs();
               }}
               disabled={configs.length === 0}
-              title={configs.length === 0 ? "Save a config first" : undefined}
+              title={configs.length === 0 ? t("config.exportDisabledTitle") : undefined}
             >
-              ⬇️ Export
+              {t("config.export")}
             </button>
             <button type="button" className="btn btn-secondary" onClick={() => fileRef.current?.click()}>
-              ⬆️ Import
+              {t("config.import")}
             </button>
             <input
               ref={fileRef}
@@ -140,7 +150,7 @@ export function ConfigPanel({
                 if (file) void handleImport(file);
                 e.target.value = "";
               }}
-              aria-label="Import configs from a JSON file"
+              aria-label={t("config.importAria")}
             />
           </div>
           {ioMsg && <p className="config-io-msg">{ioMsg}</p>}
@@ -148,26 +158,12 @@ export function ConfigPanel({
           {configs.length > 0 && <hr className="config-divider" />}
 
           {/* Current state summary */}
-          <h3>Current view</h3>
-          <p className="config-hint">
-            Sort: <strong>{sortBy}</strong> · Speakers: <strong>{activeSpeakerIds.size}</strong> active
-            {activeTopicCount > 0 && (
-              <>
-                {" "}
-                · Topics: <strong>{activeTopicCount}</strong>
-              </>
-            )}
-            {blocklist.length > 0 && (
-              <>
-                {" "}
-                · Blocked: <strong>{blocklist.length}</strong>
-              </>
-            )}
-          </p>
+          <h3>{t("config.currentView")}</h3>
+          <p className="config-hint">{currentView}</p>
 
           {!showSaveDialog ? (
             <button type="button" className="btn btn-secondary" onClick={() => setShowSaveDialog(true)}>
-              💾 Save current view as config…
+              {t("config.saveCurrentView")}
             </button>
           ) : (
             <div className="save-config-dialog">
@@ -176,16 +172,16 @@ export function ConfigPanel({
                 value={saveName}
                 onChange={(e) => setSaveName(e.target.value)}
                 onKeyDown={(e) => e.key === "Enter" && handleSave()}
-                placeholder="Config name (e.g., 'Study Mode')"
-                aria-label="Config name"
+                placeholder={t("config.namePlaceholder")}
+                aria-label={t("config.nameAria")}
                 autoFocus
               />
               <div className="save-config-actions">
                 <button type="button" className="btn btn-primary" onClick={handleSave} disabled={!saveName.trim()}>
-                  Save
+                  {t("common.save")}
                 </button>
                 <button type="button" className="btn btn-secondary" onClick={() => setShowSaveDialog(false)}>
-                  Cancel
+                  {t("common.cancel")}
                 </button>
               </div>
             </div>
@@ -194,8 +190,8 @@ export function ConfigPanel({
           <hr className="config-divider" />
 
           {/* Blocklist editor */}
-          <h3>Blocked keywords</h3>
-          <p className="config-hint">Bubbles containing any of these words are hidden from the stream.</p>
+          <h3>{t("config.blockedKeywords")}</h3>
+          <p className="config-hint">{t("config.blockedHint")}</p>
 
           <div className="blocklist-input">
             <input
@@ -203,22 +199,22 @@ export function ConfigPanel({
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && addKeyword()}
-              placeholder="Add keyword…"
-              aria-label="Add blocked keyword"
+              placeholder={t("config.addKeywordPlaceholder")}
+              aria-label={t("config.addKeywordAria")}
             />
-            <button type="button" onClick={addKeyword} aria-label="Add blocked keyword">
+            <button type="button" onClick={addKeyword} aria-label={t("config.addKeywordAria")}>
               +
             </button>
           </div>
 
           <div className="blocklist-tags">
             {blocklist.length === 0 ? (
-              <span className="config-empty">No blocked keywords yet.</span>
+              <span className="config-empty">{t("config.noBlocked")}</span>
             ) : (
               blocklist.map((kw) => (
                 <span key={kw} className="blocklist-tag">
                   {kw}
-                  <button type="button" onClick={() => removeKeyword(kw)} aria-label={`Remove ${kw} from blocklist`}>
+                  <button type="button" onClick={() => removeKeyword(kw)} aria-label={t("config.removeKeywordAria", { kw })}>
                     ×
                   </button>
                 </span>
@@ -228,7 +224,7 @@ export function ConfigPanel({
 
           <div className="config-actions">
             <button type="button" className="btn btn-secondary" onClick={() => setOpen(false)}>
-              Done
+              {t("common.done")}
             </button>
           </div>
         </div>

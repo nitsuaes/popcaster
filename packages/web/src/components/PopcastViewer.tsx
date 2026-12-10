@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Bubble as BubbleType, Popcast, SortBy, Config } from "@popcaster/shared";
 import { nanoid } from "nanoid";
+import { useT } from "../i18n";
 import { usePlayback } from "../hooks/usePlayback";
 import { usePersistentState } from "../hooks/usePersistentState";
 import { BubbleList } from "./BubbleList";
@@ -41,6 +42,7 @@ interface Props {
 }
 
 export function PopcastViewer({ popcast }: Props) {
+  const t = useT();
   const storageKey = (suffix: string) => `popcaster:${suffix}:${popcast.id}`;
 
   const [sortBy, setSortBy] = usePersistentState<SortBy>(storageKey("sort"), "timestamp");
@@ -418,23 +420,21 @@ export function PopcastViewer({ popcast }: Props) {
       } catch (err) {
         setConfigs(configs); // nothing landed server-side, so don't pretend it did
         throw new Error(
-          `couldn't save the imported configs (${err instanceof Error ? err.message : "network error"})`
+          t("viewer.importSaveFailed", {
+            msg: err instanceof Error ? err.message : t("viewer.importNetworkError"),
+          })
         );
       }
-      const notes = [`${incoming.length} config${incoming.length === 1 ? "" : "s"} imported`];
+      const notes = [t("viewer.importSummary", { count: incoming.length })];
       if (droppedSpeakerRules > 0) {
-        notes.push(
-          `${droppedSpeakerRules} speaker rule${droppedSpeakerRules === 1 ? "" : "s"} skipped (no speaker with that name here)`
-        );
+        notes.push(t("viewer.importDroppedSpeakers", { count: droppedSpeakerRules }));
       }
       if (unmatchedTopicRules > 0) {
-        notes.push(
-          `${unmatchedTopicRules} topic rule${unmatchedTopicRules === 1 ? "" : "s"} name no topic here — loading it may hide every bubble`
-        );
+        notes.push(t("viewer.importUnmatchedTopics", { count: unmatchedTopicRules }));
       }
       return notes.join(" · ");
     },
-    [popcast, configs]
+    [popcast, configs, t]
   );
 
   // ── Keyboard shortcuts ──────────────────────────────────
@@ -585,9 +585,7 @@ export function PopcastViewer({ popcast }: Props) {
         onTogglePin={togglePin}
         focusedId={focusedId}
         emptyMessage={
-          poppedCount > 0
-            ? "All matching bubbles have popped. Use “Restore popped” to bring them back."
-            : "No bubbles match the current filters."
+          poppedCount > 0 ? t("viewer.emptyPopped") : t("viewer.emptyFilters")
         }
       />
 
